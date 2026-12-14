@@ -41,7 +41,8 @@ class PackageTest(unittest.TestCase):
             files = app_files(app)
             files.pop("SHA256SUMS", None)
             count += len(files) + 1  # Each app has its own generated SHA256SUMS.
-        self.assertEqual(count, 35)
+        # Upstream v0.7.20 ships an xDrive image archive, so all six apps carry five files.
+        self.assertEqual(count, 36)
 
     def test_rejects_dirty_source_or_mismatched_build_identity(self):
         with tempfile.TemporaryDirectory() as d:
@@ -151,13 +152,13 @@ class PackageTest(unittest.TestCase):
             stale.mkdir(parents=True)
             (stale / "PowerDeck.manifest").write_bytes(b"old candidate")
             # Layout scaling is checked here; bitmap resampling has independent coverage.
-            with patch.object(stage, "compact_images", side_effect=lambda data, _: data):
+            with patch.object(stage, "compact_images", side_effect=lambda data, _, **options: data):
                 stage.stage(package.ROOT, helper, installer)
             self.assertFalse(stale.exists())
             self.assertTrue((installer / "payload/BoostDeck/BoostDeck.manifest").is_file())
             candidate = root / "candidate.zip"
             self.bundle(candidate)
-            with patch.object(stage, "compact_images", side_effect=lambda data, _: data):
+            with patch.object(stage, "compact_images", side_effect=lambda data, _, **options: data):
                 stage.stage(package.ROOT, helper, installer, candidate)
             self.assertEqual((stale / "PowerDeck.manifest").read_bytes(),
                              app_files("PowerDeck")["PowerDeck.manifest"])
