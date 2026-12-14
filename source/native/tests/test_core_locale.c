@@ -27,9 +27,9 @@ static void frozen_bytes(void) {
         assert(output.age_ms[i]==input.age_ms[i]);
     }
     for (unsigned i=31;i<BD_COUNT;++i) assert(output.value[i]==0 && output.age_ms[i]==0);
-    /* Keep the frozen legacy payload; NBGA adds only the new zero-valued slots. */
+    /* Keep the frozen legacy payload; NBGB adds only the new zero-valued slots. */
     size_t used=sizeof boost_locale_frame-2;
-    memcpy(expanded,boost_locale_frame,used); expanded[3]='A';
+    memcpy(expanded,boost_locale_frame,used); expanded[3]='B';
     for (unsigned i=31;i<BD_COUNT;++i) {
         const char empty[]=" 0.000000 0";
         assert(used+sizeof empty+1<sizeof expanded);
@@ -65,12 +65,13 @@ static void numeric_grammar(void) {
     for (unsigned i=0;i<sizeof bad/sizeof bad[0];++i) {
         out=before; assert(!first_value(bad[i],&out)); assert(!memcmp(&out,&before,sizeof out));
     }
-    const unsigned counts[]={5,8,9,11,22,31,39,40,BD_COUNT};
-    for (unsigned version=2;version<=10;++version) {
+    const unsigned counts[]={5,8,9,11,22,31,39,40,41,BD_COUNT};
+    for (unsigned version=2;version<=11;++version) {
         char wire[BD_MAX_PACKET];
         unsigned count=counts[version-2];
         char header[8];
         if (version==10) strcpy(header,"NBGA");
+        else if (version==11) strcpy(header,"NBGB");
         else snprintf(header,sizeof header,"NBG%u",version);
         int n=snprintf(wire,sizeof wire,"%s 1 0 %llu 1",header,(unsigned long long)(BD_BIT(count)-1));
         assert(n>0);
@@ -125,6 +126,6 @@ int main(int argc,char **argv) {
     assert(!strcmp(setlocale(LC_NUMERIC,NULL),locale));
     cross_locale_roundtrip(locale);
     assert(!strcmp(setlocale(LC_NUMERIC,NULL),locale));
-    printf("Boost codec: frozen legacy bytes, NBG2-A, N57 mask/distance, grammar and 4096 round trips passed (%s).\n",locale);
+    printf("Boost codec: frozen legacy bytes, NBG2-B, N57 mask/distance, grammar and 4096 round trips passed (%s).\n",locale);
     return 0;
 }

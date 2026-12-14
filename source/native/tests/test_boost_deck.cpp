@@ -231,7 +231,7 @@ static void railScaleChecks(BoostDeck& app) {
     assert(app.testState(518,11,23,1));app.testAction(600+BD_RAIL);finishStopped(app);
     assert(app.testState(518,11,23,0));
     sampleRail(app,1000);
-    assert(app.texts[378]=="Rail\n0-2000" && app.images[328]==56110);
+    assert(app.texts[378]=="Rail\n0-2000" && app.images[328]==58010);  // upstream moved vertical bars to 58000
     assert(app.texts[308]=="1000" && app.texts[380]=="bar" && app.texts[305]=="1000 bar");
     app.testAction(2400);
     assert(app.texts[308]=="14504" && app.texts[380]=="psi" && app.texts[305]=="14504 psi");

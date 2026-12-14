@@ -20,7 +20,7 @@ BM3_CLEAR = ("2c03f301", ["6c03f301"])
 
 class DriveAppsTest(unittest.TestCase):
     def run_worker(self, worker, args, transactions, env=None, stream="stdout", targets=None,
-                   reconnect=False):
+                   reconnect=False, binary=False):
         errors = []
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
@@ -34,6 +34,9 @@ class DriveAppsTest(unittest.TestCase):
                         conn.settimeout(3)
                         for index, (request, responses) in enumerate(transactions):
                             ecu = targets[index] if targets else "12"
+                            if conn is None:
+                                conn = connections.enter_context(listener.accept()[0])
+                                conn.settimeout(3)
                             try:
                                 header = exact(conn, 6)
                             except EOFError:
@@ -45,11 +48,16 @@ class DriveAppsTest(unittest.TestCase):
                             size, control = struct.unpack(">IH", header)
                             self.assertEqual(control, 1)
                             self.assertEqual(exact(conn, size), bytes.fromhex("f4"+ecu+request))
+                            if responses is None:
+                                conn.close()
+                                conn = None
+                                continue
                             for response in responses:
                                 conn.sendall(frame(1, bytes.fromhex(ecu+"f4"+response)))
-                        if transactions and not transactions[-1][1]:
-                            conn.shutdown(socket.SHUT_WR)
-                        self.assertEqual(conn.recv(1), b"", "Unexpected repeat or extra command")
+                        if conn is not None:
+                            if transactions and not transactions[-1][1]:
+                                conn.shutdown(socket.SHUT_WR)
+                            self.assertEqual(conn.recv(1), b"", "Unexpected repeat or extra command")
                 except Exception as error:
                     errors.append(error)
 
@@ -57,7 +65,7 @@ class DriveAppsTest(unittest.TestCase):
             thread.start()
             result = subprocess.run(
                 [BUILD/worker, "--host", "127.0.0.1", *args, "--port", str(listener.getsockname()[1])],
-                capture_output=True, text=True, check=True, timeout=6, env=env)
+                capture_output=True, text=not binary, check=True, timeout=6, env=env)
             thread.join(4)
             self.assertFalse(thread.is_alive())
             if errors:
@@ -279,7 +287,7 @@ class DriveAppsTest(unittest.TestCase):
 
     def test_beamer_stops_above_limit_without_requesting_gear(self):
         result = self.run_worker("beamer", ["0"], [
-            ("22f150", ["62f1500f16b0"]), ("22d542", ["62d54201"]),
+            ("22f150", ["62f15010203040"]), ("22d542", ["62d54201"]),
             ("010d", ["410d08"]), ("1003", ["5003"]),
             ("010d", ["410d08"]), ("2ed54200080010", ["6ed542"]),
             ("010d", ["410d09"]), ("1001", ["5001"]),
@@ -293,17 +301,19 @@ class DriveAppsTest(unittest.TestCase):
         ], targets=["40", "40", "12"])
         self.assertEqual(result, "V")
 
-    def test_road_jet_uses_speed_instead_of_gear_and_pauses_on_loss(self):
+    def test_road_jet_reads_pedal_and_steering_without_speed_or_gear(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
             receiver.bind(("127.0.0.1", 56311))
             receiver.settimeout(1)
-            self.run_worker("road-jet", ["--cycles", "3"], [
-                ("010d", ["410d08"]), ("22480b", ["62480b1000"]),
-                ("22db57", ["62db5700000000000003"]),
-                ("010d", ["410d09"]), ("010d", ["7f0131"]),
-            ], targets=["12", "12", "30", "12", "12"])
-            frames = [struct.unpack("=Qiii4x", receiver.recv(32)) for _ in range(3)]
-            self.assertEqual([packet[1:] for packet in frames], [(1, 500, 0), (4, 0, 0), (0, 0, 0)])
+            self.run_worker("road-jet", ["--cycles", "4"], [
+                ("22480b", ["62480b1000"]), ("22db57", ["62db5700000000000003"]),
+                ("22480b", ["7f2231"]), ("225814", ["7f2231"]), ("015a", ["7f0112"]),
+                ("22480b", ["7f2231"]), ("225814", ["7f2231"]), ("015a", ["415a00"]),
+                ("22db57", ["7f2231"]),
+                ("015a", ["415aff"]), ("22db57", ["7f2231"]),
+            ], targets=["12", "30", "12", "12", "12", "12", "12", "12", "30", "12", "30"])
+            frames = [struct.unpack("=Qiii4x", receiver.recv(32)) for _ in range(4)]
+            self.assertEqual([packet[1:] for packet in frames], [(1, 500, 0), (0, 0, 0), (2, 0, 0), (2, 1000, 0)])
 
     def test_bm3_burble_preset_uses_automatically_identified_rom(self):
         marker=b"BM3_R #011000".ljust(255,b"\x00")

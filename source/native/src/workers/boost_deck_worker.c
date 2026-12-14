@@ -25,6 +25,9 @@ static unsigned number(const char *s, unsigned lo, unsigned hi) {
 #include "most/dsi_client.h"
 #include "most/most_link.h"
 #include "dct_temperature.h"
+#include "f150_table.h"
+#include "dme_signal_table.h"
+#include "egs_signal_table.h"
 
 #ifdef __QNX__
 int boost_alert_tone(void);
@@ -33,8 +36,12 @@ int boost_alert_tone(void);
 static int trace_reads = 0;
 static void pause_ms(int ms) { while (diag_running && poll(0, 0, ms) < 0 && errno == EINTR) {} }
 
-static int decode_reply(unsigned ecu, unsigned did, const unsigned char *reply, int n, double *value) {
-    int decoded=bd_decode_did(did,reply+3,(size_t)n-3,value);
+static int decode_reply(unsigned ecu, unsigned did, const unsigned char *reply, int n, double *value,
+                         const struct dme_signal_slot *scale) {
+    int decoded = scale && scale->present
+        ? bd_decode_scaled(scale->width, scale->is_signed, reply+3, (size_t)n-3,
+                           scale->mul, scale->div, scale->add, scale->lo, scale->hi, value)
+        : bd_decode_did(did,reply+3,(size_t)n-3,value);
     int i;
     if (trace_reads) {
         fprintf(stderr,"RAW mono_ms=%llu ecu=%02X did=%04X payload=",
@@ -48,51 +55,112 @@ static int decode_reply(unsigned ecu, unsigned did, const unsigned char *reply, 
     return decoded;
 }
 
-/* 1 decoded, 0 unavailable or refused, -1 link lost, -3 this read failed but the link is kept. */
-static int read_did(struct diag_link *link, unsigned ecu, unsigned did, double *value) {
-    unsigned char request[]={0x22,(unsigned char)(did>>8),(unsigned char)did};
-    unsigned char prefix[]={0x62,request[1],request[2]};
+/* 1 decoded, 0 unavailable or refused, -1 link lost, -3 this read failed but the link is kept.
+ * scale, when its did is non-zero, is read instead of the given did and decoded with
+ * bd_decode_scaled rather than gauge_core.c's dme8ff_r-default bd_decode_did. */
+static int read_did(struct diag_link *link, unsigned ecu, unsigned did, double *value,
+                     const struct dme_signal_slot *scale) {
+    unsigned char request[3], prefix[3];
     unsigned char reply[4094];
     unsigned negative;
-    int n=diag_link_request(link,ecu,request,3,prefix,3,reply,
-                            diag_link_on_most(link) ? 64 : sizeof reply,500,&negative);
+    int n;
+    if (scale && scale->present) did = scale->did;
+    request[0]=0x22; request[1]=(unsigned char)(did>>8); request[2]=(unsigned char)did;
+    prefix[0]=0x62; prefix[1]=request[1]; prefix[2]=request[2];
+    n=diag_link_request(link,ecu,request,3,prefix,3,reply,
+                        diag_link_on_most(link) ? 64 : sizeof reply,500,&negative);
     if (n==-2) {
         fprintf(stderr,"ECU %02X DID %04X NRC %02X\n",ecu,did,negative);
         return 0;
     }
     if (n==-3) return -3;
     if (n<0) return -1;
-    return decode_reply(ecu,did,reply,n,value);
+    return decode_reply(ecu,did,reply,n,value,scale);
 }
 
-/* Query selected standardized channels only. Diesel substitutes Mode 01
- * for unverified gasoline DIDs and reads the ambient reference before boost. */
+/* dids[] index of the EGS transmission-temperature read (DA12 by default; identify_egs may
+ * replace both the DID and its decode, same as identify_dme does for the DME slots). */
+enum { TRANS_SLOT = 5 };
+
+/* Reads 22 F150 on the DME once per connection. A car reporting an SGBD that dme_signal_table.h has a
+ * row for reads only that row's DIDs, with its scaling; a signal the row lacks is read from its PID where
+ * there is one and is otherwise left blank, because nothing says which quantity the default DID would
+ * return on that SGBD. Returns 1 then. An SGBD without a row, an unknown SGBD and a failed read all keep
+ * the dme8ff_r default DIDs, with the PID fallbacks (see obd_pids).
+ * slot_at maps a dme_signal_table.h slot to its dids[] index; TRANS_SLOT is never in this table,
+ * only in egs_signal_table.h (identify_egs). Not read on a car. */
+static int identify_dme(struct diag_link *link, struct dme_signal_slot *scale) {
+    static const unsigned char slot_at[9] = {0,1,2,3,4,6,7,8,9};
+    const unsigned char request[]={0x22,0xF1,0x50}, prefix[]={0x62,0xF1,0x50};
+    unsigned char reply[16];
+    unsigned negative, index, j;
+    const char *sgbd;
+    const struct dme_sgbd_row *row;
+    int n=diag_link_request(link,0x12,request,3,prefix,3,reply,
+                            diag_link_on_most(link) ? 16 : sizeof reply,500,&negative);
+    if (n<6) return 0; /* the 62 F1 50 prefix plus at least a 3-byte index */
+    index=((unsigned)reply[n-3]<<16)|((unsigned)reply[n-2]<<8)|reply[n-1];
+    sgbd=f150_sgbd(0x12,index);
+    row=dme_signal_row(sgbd);
+    if (row) for (j=0; j<9; ++j) if (row->slot[j].present) scale[slot_at[j]]=row->slot[j];
+    return row != 0;
+}
+
+/* Same identification, on the EGS (0x18), for egs_signal_table.h's transmission-temperature
+ * overrides. Also runs over MOST: the tunnel forwards the EGS read (MOST.md). Test build only. */
+static void identify_egs(struct diag_link *link, struct dme_signal_slot *scale) {
+    const unsigned char request[]={0x22,0xF1,0x50}, prefix[]={0x62,0xF1,0x50};
+    unsigned char reply[16];
+    unsigned negative, index;
+    const struct egs_sgbd_row *row;
+    int n=diag_link_request(link,0x18,request,3,prefix,3,reply,sizeof reply,500,&negative);
+    if (n<6) return;
+    index=((unsigned)reply[n-3]<<16)|((unsigned)reply[n-2]<<8)|reply[n-1];
+    row=egs_signal_row(f150_sgbd(0x18,index));
+    if (!row || !row->trans_temp.present) return;
+    scale[TRANS_SLOT].present=row->trans_temp.present; scale[TRANS_SLOT].width=row->trans_temp.width;
+    scale[TRANS_SLOT].is_signed=row->trans_temp.is_signed; scale[TRANS_SLOT].did=row->trans_temp.did;
+    scale[TRANS_SLOT].mul=row->trans_temp.mul; scale[TRANS_SLOT].div=row->trans_temp.div;
+    scale[TRANS_SLOT].add=row->trans_temp.add; scale[TRANS_SLOT].lo=row->trans_temp.lo;
+    scale[TRANS_SLOT].hi=row->trans_temp.hi;
+}
+
+/* Query selected standardized channels only. No engine type is needed. Where the identified SGBD has a
+ * verified DID for a signal (dme_signal_table.h), that DID is read and the PID is only its fallback.
+ * Otherwise four signals are read as standard Mode 01 PIDs first (coolant, intake air, rail pressure,
+ * boost): the diesel DDEs reuse those proprietary DIDs for other quantities, so an unverified DID can
+ * decode to a plausible wrong value. The DID is then read only while the car refuses the PID
+ * (pid_refused). Timing and AFR keep their DID and fall back to the PID when it has no fresh value. */
+enum { PID_ONLY, PID_FIRST, DID_FIRST };
+enum { LIVE_PID_MS = 150, SLOW_PID_MS = 2000 };
 static const struct {
     unsigned char pid;
-    unsigned slot, diesel_only;
+    unsigned slot, mode, period;
 } obd_pids[] = {
-    {0x33, BD_BARO, 0}, {0x5c, BD_OIL_TEMP, 0}, {0x42, BD_BATTERY, 0},
-    {0x0c, BD_RPM, 0}, {0x0d, BD_SPEED, 0}, {0x04, BD_LOAD, 0},
-    {0x0b, BD_MAP, 0}, {0x10, BD_MAF, 0}, {0x11, BD_THROTTLE, 0},
-    {0x46, BD_AMBIENT, 0}, {0x5e, BD_FUEL_RATE, 0},
-    {0x2f, BD_FUEL_LEVEL, 0}, {0x49, BD_ACCELERATOR, 0},
-    {0x05, BD_COOLANT, 0}, {0x0f, BD_IAT, 1}, {0x23, BD_RAIL, 0},
-    {0x0b, BD_BOOST, 1},
-    {0x0e, BD_SPARK_ADVANCE, 0}, {0x43, BD_ABS_LOAD, 0},
-    {0x06, BD_STFT_B1, 0}, {0x07, BD_LTFT_B1, 0},
-    {0x08, BD_STFT_B2, 0}, {0x09, BD_LTFT_B2, 0},
-    {0x44, BD_LAMBDA_TARGET, 0}, {0x3c, BD_CAT_TEMP, 0},
-    {0x4c, BD_THROTTLE_TARGET, 0}
+    {0x33, BD_BARO, PID_ONLY, SLOW_PID_MS},
+    {0x0c, BD_RPM, PID_ONLY, LIVE_PID_MS}, {0x0d, BD_SPEED, PID_ONLY, LIVE_PID_MS},
+    {0x04, BD_LOAD, PID_ONLY, LIVE_PID_MS}, {0x0b, BD_MAP, PID_ONLY, LIVE_PID_MS},
+    {0x10, BD_MAF, PID_ONLY, LIVE_PID_MS}, {0x11, BD_THROTTLE, PID_ONLY, LIVE_PID_MS},
+    {0x49, BD_ACCELERATOR, PID_ONLY, LIVE_PID_MS}, {0x0b, BD_BOOST, PID_FIRST, LIVE_PID_MS},
+    {0x5c, BD_OIL_TEMP, PID_ONLY, SLOW_PID_MS}, {0x42, BD_BATTERY, PID_ONLY, SLOW_PID_MS},
+    {0x46, BD_AMBIENT, PID_ONLY, SLOW_PID_MS}, {0x5e, BD_FUEL_RATE, PID_ONLY, SLOW_PID_MS},
+    {0x2f, BD_FUEL_LEVEL, PID_ONLY, SLOW_PID_MS},
+    {0x05, BD_COOLANT, PID_FIRST, SLOW_PID_MS}, {0x0f, BD_IAT, PID_FIRST, SLOW_PID_MS},
+    {0x23, BD_RAIL, PID_FIRST, SLOW_PID_MS}, {0x0e, BD_TIMING, DID_FIRST, SLOW_PID_MS},
+    {0x24, BD_AFR, DID_FIRST, SLOW_PID_MS}, {0x0e, BD_SPARK_ADVANCE, PID_ONLY, SLOW_PID_MS},
+    {0x43, BD_ABS_LOAD, PID_ONLY, SLOW_PID_MS}, {0x06, BD_STFT_B1, PID_ONLY, SLOW_PID_MS},
+    {0x07, BD_LTFT_B1, PID_ONLY, SLOW_PID_MS}, {0x08, BD_STFT_B2, PID_ONLY, SLOW_PID_MS},
+    {0x09, BD_LTFT_B2, PID_ONLY, SLOW_PID_MS}, {0x44, BD_LAMBDA_TARGET, PID_ONLY, SLOW_PID_MS},
+    {0x3c, BD_CAT_TEMP, PID_ONLY, SLOW_PID_MS}, {0x4c, BD_THROTTLE_TARGET, PID_ONLY, SLOW_PID_MS}
 };
 
 /* Same contract as read_did: 1 decoded, 0 unavailable or refused, -1 link lost, -3 kept. */
-static int read_pid(struct diag_link *link, unsigned char pid, double *value) {
+static int read_pid(struct diag_link *link, unsigned char pid, double *value, unsigned *negative) {
     unsigned char request[]={0x01,pid}, prefix[]={0x41,pid}, reply[16];
-    unsigned negative;
     int decoded, j;
-    int n=diag_link_request(link,0x12,request,2,prefix,2,reply,sizeof reply,500,&negative);
+    int n=diag_link_request(link,0x12,request,2,prefix,2,reply,sizeof reply,500,negative);
     if (n==-2) {
-        fprintf(stderr,"ECU 12 PID %02X NRC %02X\n",pid,negative);
+        fprintf(stderr,"ECU 12 PID %02X NRC %02X\n",pid,*negative);
         return 0;
     }
     if (n==-3) return -3;
@@ -109,18 +177,18 @@ static int read_pid(struct diag_link *link, unsigned char pid, double *value) {
 
 /* PID 40 advertises support for 41 through 60. Some DMEs stay silent on
  * an unsupported fuel-rate request, which also interrupts other HSFZ reads. */
-static int read_fuel_rate(struct diag_link *link, int *check_support, int *supported, double *value) {
+static int read_fuel_rate(struct diag_link *link, int *check_support, int *supported,
+                          double *value, unsigned *negative) {
     if (*check_support) {
         const unsigned char query[]={0x01,0x40}, prefix[]={0x41,0x40};
         unsigned char reply[16];
-        unsigned negative;
         int n=diag_link_request(link,0x12,query,sizeof query,prefix,sizeof prefix,
-                                reply,sizeof reply,500,&negative);
+                                reply,sizeof reply,500,negative);
         *check_support=0;
         if (n==6) *supported=(reply[5] & 0x04)!=0;
         if (n==-1) return -1;
     }
-    return *supported ? read_pid(link,0x5e,value) : 0;
+    return *supported ? read_pid(link,0x5e,value,negative) : 0;
 }
 
 static int n57_link_exchange(void *ctx, unsigned ecu, const unsigned char *req, unsigned n,
@@ -163,7 +231,7 @@ static void read_n57_profile(struct diag_link *link, bd_frame *f, uint64_t *obse
                       slot==BD_TORQUE || slot==BD_POWER || slot==BD_REL_TORQUE_DDE ? 250 : 2000);
         f->valid &= ~BD_BIT(slot);
         if (paired && slot==BD_POWER) f->valid &= ~power_pair;
-        rc=slot==BD_TRANS ? read_did(link,0x18,0xda12,&value) :
+        rc=slot==BD_TRANS ? read_did(link,0x18,0xda12,&value,0) :
                            n57_read(n57_link_exchange,link,map[pos].did,&value);
         if (rc==1 && slot==BD_BOOST) {
             rc=n57_read(n57_link_exchange,link,0x4cf0,&baro);
@@ -265,7 +333,13 @@ int main(int argc, char **argv) {
     const unsigned first_delay[] = {900,0,0,0,500,1150,0,0,1700};
     uint64_t due[sizeof dids/sizeof dids[0]] = {0};
     uint64_t failed_until[sizeof dids/sizeof dids[0]] = {0};
+    /* scale[9] is the intercooler-coolant row slot, read apart from dids[] (see below). */
+    struct dme_signal_slot scale[sizeof dids/sizeof dids[0] + 1] = {{0,0,0,0,0,0,0,0,0}};
+    uint64_t next_ic = 0;
     int ethanol=0, diesel=0;
+    unsigned char pid_refused[BD_COUNT] = {0};
+    int no_default_dids = 0; /* the SGBD has a row: only its DIDs are read */
+    const unsigned pid_first_slots = (1u<<BD_BOOST)|(1u<<BD_IAT)|(1u<<BD_RAIL)|(1u<<BD_COOLANT);
     int check_fuel_support=1, fuel_supported=1;
     uint64_t next_hud=0;
     unsigned n57_index=0;
@@ -315,8 +389,10 @@ int main(int argc, char **argv) {
     }
     if (host && demo) { fprintf(stderr, "Choose --host or --demo, never both.\n"); return 2; }
     if (!host && !demo && transport == DIAG_HSFZ) { fprintf(stderr, "--transport hsfz needs --host.\n"); return 2; }
-    if (!n57_index && native_android_auto_installed()) transport = DIAG_HSFZ;
+    if (!n57_index && transport == DIAG_AUTO && native_android_auto_installed()) transport = DIAG_HSFZ;
     if (transport == DIAG_MOST) host = 0;
+    const bd_mask dme_dids = (BD_BIT(8)-1) & ~BD_BIT(BD_TRANS);
+    const int identify_engine = !diesel && (selected & (dme_dids | BD_BIT(BD_IC_COOLANT))) != 0;
     memset(&cfg, 0, sizeof cfg);
     cfg.host = host; cfg.port = port; cfg.transport = transport; cfg.kind = DIAG_LOOP;
     cfg.dsi_name = "boostdeck"; cfg.session = session;
@@ -361,6 +437,7 @@ int main(int argc, char **argv) {
             f.value[BD_DPF_SOOT]=12; f.value[BD_DPF_DP]=25; f.value[BD_DPF_REGEN_DIST]=120000;
             f.value[BD_EGT_PRE_DPF]=400; f.value[BD_EGT_PRE_CAT]=430; f.value[BD_ADBLUE]=72;
             f.value[BD_TORQUE]=500; f.value[BD_POWER]=146.607657;
+            f.value[BD_IC_COOLANT]=41+2*sin(t);
             f.valid=BD_ALL_SIGNALS;
             for (i=0;i<BD_COUNT;++i) observed[i]=bd_mono_ms();
         } else {
@@ -372,15 +449,17 @@ int main(int argc, char **argv) {
                 if (up) read_n57_profile(&link,&f,observed,n57_due,&n57_cursor,selected,n57_index,no_trans);
                 if (diag_link_lost(&link)) { f.valid=0; most_lost=diag_running; diag_running=0; }
             } else {
-            if (diag_link_on_most(&link)) f.valid &= ~BD_BIT(BD_TRANS); /* no EGS reads on MOST */
+            if (up && full_scan && identify_engine) no_default_dids = identify_dme(&link, scale);
             for (i=0; up && i < sizeof dids / sizeof dids[0] && diag_running; ++i) {
                 double v = 0;
                 int rc;
                 bd_mask kept;
-                int on_most = diag_link_on_most(&link);
-                if (diesel && dids[i] != 0xda12) continue;
+                if (diesel && i != TRANS_SLOT) continue;
+                if (no_default_dids && i != TRANS_SLOT && !scale[i].present) continue;
+                /* The PID answers for these four slots until the car refuses it. */
+                if (i && (pid_first_slots & (1u << (i-1))) && !pid_refused[i-1] && !scale[i].present) continue;
                 if (!(selected & BD_BIT(i ? i-1 : BD_BOOST))) continue;
-                if ((no_trans || on_most) && dids[i] == 0xda12) continue;
+                if (no_trans && i == TRANS_SLOT) continue;
                 if (start < failed_until[i]) continue;
                 if (!full_scan && periods[i] && start < due[i]) continue;
                 if (full_scan) due[i]=start+first_delay[i];
@@ -391,8 +470,16 @@ int main(int argc, char **argv) {
                 /* Preserve values supplied by OBD while retrying the preferred DID. */
                 kept = i ? f.valid & did_values & (BD_BIT(i-1)) : 0;
                 f.valid &= ~kept;
-                rc = dids[i] == 0xda12 && dct ? read_dct_temperature(&link,&v) :
-                    read_did(&link, dids[i] == 0xda12 ? 0x18 : 0x12, dids[i], &v);
+                if (full_scan && i == TRANS_SLOT) {
+                    /* Publish ready gauges before waiting for a separate ECU. A bounded
+                       CLI capture still gets one snapshot per HSFZ cycle. */
+                    if (!cycles && f.valid && !diag_link_on_most(&link) && !send_frame(sock,&dest,&f,observed)) {
+                        perror("send frame"); diag_running=0; break;
+                    }
+                    if (!dct) identify_egs(&link, scale);
+                }
+                rc = i == TRANS_SLOT && dct ? read_dct_temperature(&link,&v) :
+                    read_did(&link, i == TRANS_SLOT ? 0x18 : 0x12, dids[i], &v, &scale[i]);
                 if (rc == -3) { /* skip it for a while; a value still fresh stays shown */
                     failed_until[i] = bd_mono_ms()+read_retry_ms;
                     if (kept) {
@@ -431,25 +518,48 @@ int main(int argc, char **argv) {
                 /* A tunnel read is slow, so each new value goes out at once. */
                 if (diag_link_on_most(&link) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); diag_running=0; }
             }
+            /* Intercooler (low-temperature circuit) coolant: only an SGBD row names its DID, there is no PID. */
+            if (up && !stopped && diag_running && !diesel && scale[9].present &&
+                (selected & BD_BIT(BD_IC_COOLANT)) && start >= next_ic) {
+                double v = 0;
+                const int rc = read_did(&link,0x12,0,&v,&scale[9]);
+                next_ic = bd_mono_ms()+2000;
+                if (rc < 0 && rc != -3) {
+                    diag_link_drop(&link);
+                    if (diag_link_lost(&link)) { most_lost = 1; diag_running = 0; }
+                    stopped = 1;
+                } else if (rc == 1) {
+                    f.value[BD_IC_COOLANT]=v; observed[BD_IC_COOLANT]=bd_mono_ms(); f.valid |= BD_BIT(BD_IC_COOLANT);
+                } else f.valid &= ~BD_BIT(BD_IC_COOLANT);
+            }
+            const int have_did_boost = (f.valid & did_values & BD_BIT(BD_BOOST)) &&
+                                       bd_mono_ms()-observed[BD_BOOST] < BD_STALE_MS;
+            /* Mode 01 boost needs barometric pressure. The proprietary path already has it. */
+            const bd_mask wanted = selected | ((selected & BD_BIT(BD_BOOST)) && !have_did_boost ? BD_BIT(BD_BARO) : 0);
             for (i=0; up && !stopped && diag_running &&
                       i < sizeof obd_pids / sizeof obd_pids[0]; ++i) {
                 const unsigned k = obd_pids[i].slot;
+                const unsigned period = obd_pids[i].period;
                 double v = 0;
                 int rc;
-                const bd_mask wanted = selected | (diesel && (selected & (BD_BIT(BD_BOOST))) ?
-                                                         (BD_BIT(BD_BARO)) : 0);
-                if (!(wanted & (BD_BIT(k))) || (obd_pids[i].diesel_only && !diesel)) continue;
-                const int fallback = !diesel && (k == BD_COOLANT || k == BD_RAIL);
-                if (fallback && (did_values & f.valid & (BD_BIT(k))) &&
-                    bd_mono_ms()-observed[k] < (k == BD_RAIL ? BD_STALE_MS : BD_TEMP_STALE_MS)) continue;
+                if (!(wanted & BD_BIT(k))) continue;
+                /* DID first where a verified row names the DID; the PID otherwise (see the enum above). */
+                const int did_first = obd_pids[i].mode == DID_FIRST ||
+                                      (obd_pids[i].mode == PID_FIRST && scale[k+1].present);
+                const int fallback = did_first && !diesel;
+                if (fallback && (did_values & f.valid & BD_BIT(k)) &&
+                    bd_mono_ms()-observed[k] < (k == BD_RAIL || k == BD_BOOST || k == BD_TIMING || k == BD_AFR ?
+                                                BD_STALE_MS : BD_TEMP_STALE_MS)) continue;
                 if (start < obd_due[i] || start < obd_failed_until[i]) continue;
-                if (full_scan && i && !obd_due[i] && !fallback) {
+                if (full_scan && i && !obd_due[i] && period == SLOW_PID_MS &&
+                    !fallback && obd_pids[i].mode == PID_ONLY) {
                     obd_due[i]=start+100+i*65;
                     continue;
                 }
-                obd_due[i]=start+2000;
-                rc = k == BD_FUEL_RATE ? read_fuel_rate(&link,&check_fuel_support,&fuel_supported,&v) :
-                                         read_pid(&link,obd_pids[i].pid,&v);
+                unsigned negative = 0;
+                rc = k == BD_FUEL_RATE ? read_fuel_rate(&link,&check_fuel_support,&fuel_supported,&v,&negative) :
+                                         read_pid(&link,obd_pids[i].pid,&v,&negative);
+                obd_due[i]=bd_mono_ms()+period;
                 if (rc == -3) { obd_failed_until[i]=bd_mono_ms()+read_retry_ms; continue; }
                 if (rc < 0) {
                     diag_link_drop(&link);
@@ -461,13 +571,20 @@ int main(int argc, char **argv) {
                     }
                     break;
                 }
-                if (!rc) { f.valid &= ~(BD_BIT(k)); continue; }
-                did_values &= ~(BD_BIT(k));
+                pid_refused[k] = !rc && obd_pids[i].mode == PID_FIRST && !did_first;
+                if (!rc) {
+                    f.valid &= ~BD_BIT(k);
+                    if (fallback || pid_refused[k] || negative==0x11 || negative==0x12 || negative==0x31)
+                        obd_due[i]=bd_mono_ms()+10000;
+                    continue;
+                }
+                did_values &= ~BD_BIT(k);
                 if (k == BD_BOOST) {
                     if (!(f.valid & BD_BIT(BD_BARO)) || bd_mono_ms()-observed[BD_BARO]>=BD_TEMP_STALE_MS)
                         continue;
                     v=(v-f.value[BD_BARO])*.145037738;
                 }
+                if (k == BD_AFR) v *= 14.7; /* lambda -> gasoline-equivalent AFR, as for the DID */
                 f.value[k]=v; observed[k]=bd_mono_ms(); f.valid |= BD_BIT(k);
                 if (diag_link_on_most(&link) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); diag_running=0; }
             }
@@ -478,7 +595,8 @@ int main(int argc, char **argv) {
                 if (link.fd>=0 && diag_running && gauge_active(HUD_TELEMETRY_PORT)) {
                     double rpm;
                     const uint64_t observed_rpm=bd_mono_ms();
-                    const int read=read_pid(&link,0x0c,&rpm);
+                    unsigned negative=0;
+                    const int read=read_pid(&link,0x0c,&rpm,&negative);
                     f.valid &= ~BD_BIT(BD_RPM);
                     if (read==1) {
                         f.value[BD_RPM]=rpm;

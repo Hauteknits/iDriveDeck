@@ -21,7 +21,7 @@
     <hmiStates>
       <hmiState id="100" text="xDrive Control (experimental)">
         <components>
-          <button id="200" text="Read transfer case mode" action="21" />
+          <button id="200" text="Refresh mode" action="21" />
           <button id="201" text="Request rear-wheel drive" action="11" />
           <button id="202" text="Restore all-wheel drive" action="12" />
           <list id="203" model="50">

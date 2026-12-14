@@ -40,7 +40,12 @@ class UpstreamN57UI(unittest.TestCase):
                         expected = geometry(ET.parse(Path(directory) / "LaunchDeck.xml"))
                 else:
                     with ZipFile(PACKAGES / package) as archive:
-                        expected = geometry(ET.fromstring(archive.read(f"{app}/{app}.xml")))
+                        packaged = ET.fromstring(archive.read(f"{app}/{app}.xml"))
+                    # Packaging adds the iDrive Appearance accent bar (tools/paint_app_accents.py).
+                    for components in packaged.findall("pluginApp/hmiStates/hmiState[@id='100']/components"):
+                        for node in components.findall("image[@model='65300']"):
+                            components.remove(node)
+                    expected = geometry(packaged)
                 actual = geometry(ET.parse(NATIVE / "manifests" / f"{app}.xml"))
                 if app == "BoostDeck":
                     expected["318"]["10"] = "36"  # The former combined value gives room to its unit below.

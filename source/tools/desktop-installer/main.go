@@ -28,11 +28,10 @@ func powerDeckAvailable() bool {
 
 func installerHTML() []byte {
 	html, _ := page.ReadFile("index.html")
-	power := ""
-	if powerDeckAvailable() {
-		power = `<label><input type="checkbox" name="apps" value="PowerDeck">PowerDeck (N57)</label>`
+	if !powerDeckAvailable() {
+		return html
 	}
-	return []byte(strings.ReplaceAll(string(html), "<!-- PowerDeck install -->", power))
+	return []byte(strings.Replace(string(html), "const powerDeckBundled = false;", "const powerDeckBundled = true;", 1))
 }
 
 func main() {

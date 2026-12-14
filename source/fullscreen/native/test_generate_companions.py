@@ -49,6 +49,14 @@ class CompanionTextTest(unittest.TestCase):
             with ZipFile(NATIVE.parents[1]/'packages/xdrive.zip') as archive:
                 for name in ('XDriveControl.xml', 'XDriveControl.manifest'):
                     (source/'manifests'/name).write_bytes(archive.read('XDriveControl/'+name))
+            # Staging adds the menu preview page (tools/menu_preview.py); source manifests never have it.
+            path = source/'manifests'/'XDriveControl.xml'
+            tree = ET.parse(path)
+            app = tree.getroot().find('pluginApp')
+            app.find('entryButton').attrib.pop('previewModel', None)
+            for state in app.findall("hmiStates/hmiState[@id='64800']"):
+                app.find('hmiStates').remove(state)
+            tree.write(path, encoding='utf-8', xml_declaration=True)
             self.generate(source)
 
 

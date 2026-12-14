@@ -62,7 +62,7 @@ class Worker:
                 continue
             if self.name == "boostdeck-n57":
                 p = packet.decode().split()
-                assert p[0] == "NBGA", p
+                assert p[0] == "NBGB", p
                 self.frames.append({"valid": int(p[3]), "sent": int(p[2]),
                                     "values": list(map(float, p[5::2])), "ages": list(map(int, p[6::2]))})
             else:

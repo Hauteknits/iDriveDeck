@@ -23,6 +23,9 @@ enum {
     POWER_ACTIVE_PORT=42980, POWER_MOST_PORT=42981,
     BASE_ACTIVE_PORT=42982, BASE_MOST_PORT=42983
 };
+/* Upstream SportDeck and DPFDeck coordination ports, unchanged. */
+enum { SPORT_ACTIVE_PORT=42880, SPORT_MOST_PORT=42881 };
+enum { DPF_ACTIVE_PORT=42868, DPF_MOST_PORT=42869 };
 enum { HUD_SAMPLE_RPM=1, HUD_SAMPLE_BOOST=2, HUD_SAMPLE_N57=4 };
 #define HUD_TELEMETRY_MAGIC UINT64_C(0x31504d534455484e)
 
@@ -41,6 +44,8 @@ static inline unsigned gauge_source_port(const char *name) {
     if (!strcmp(name,"powerdeck")) return POWER_ACTIVE_PORT;
     if (!strcmp(name,"basediagnostik")) return BASE_ACTIVE_PORT;
     if (!strcmp(name,"warmdeck")) return WARM_ACTIVE_PORT;
+    if (!strcmp(name,"sportdeck")) return SPORT_ACTIVE_PORT;
+    if (!strcmp(name,"dpfdeck")) return DPF_ACTIVE_PORT;
     return 0;
 }
 
@@ -52,6 +57,8 @@ static inline unsigned gauge_most_port(const char *name) {
     case POWER_ACTIVE_PORT: return POWER_MOST_PORT;
     case BASE_ACTIVE_PORT: return BASE_MOST_PORT;
     case WARM_ACTIVE_PORT: return WARM_MOST_PORT;
+    case SPORT_ACTIVE_PORT: return SPORT_MOST_PORT;
+    case DPF_ACTIVE_PORT: return DPF_MOST_PORT;
     default: return 0;
     }
 }

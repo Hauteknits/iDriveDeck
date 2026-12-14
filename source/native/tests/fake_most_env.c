@@ -209,7 +209,7 @@ int most_fake_bind(void)
     if (!strcmp(mode, "no-server")) { fake_dme_start(FAKE_NO_SERVER); return 0; }
     if (strcmp(mode, "up") && strcmp(mode, "drop") && strcmp(mode, "mhd-refuse") &&
         strcmp(mode, "codes-512") && strcmp(mode, "codes-513") &&
-        strcmp(mode, "bm3-unknown") && strcmp(mode, "gauge-mismatch") &&
+        strcmp(mode, "bm3-unknown") && strcmp(mode, "gauge-mismatch") && strcmp(mode, "lighting") &&
         strcmp(mode,"n57-up") && strcmp(mode,"n57-wrong-pin") &&
         strcmp(mode,"n57-bad-pin") && strcmp(mode,"n57-refuse-clear") &&
         strcmp(mode,"n57-refuse-define") && strcmp(mode,"n57-short-read") &&
@@ -232,6 +232,20 @@ int most_fake_bind(void)
             fake_dme_raw("225889", unmatched, sizeof unmatched);
         else
             fake_dme_plain(dids[i].did, dids[i].b, dids[i].n);
+    }
+    if (!strcmp(mode, "lighting")) {
+        static const uint8_t stopped[] = {0x41, 0x0d, 0x00};
+        static const uint8_t identity[] = {0x62, 0xf1, 0x50, 0x01};
+        static const uint8_t capability[] = {0x62, 0xd5, 0x42, 0x01};
+        static const uint8_t extended[] = {0x50, 0x03}, normal[] = {0x50, 0x01};
+        static const uint8_t pulse[] = {0x6e, 0xd5, 0x42};
+        fake_dme_raw("010D", stopped, sizeof stopped);
+        fake_dme_raw("22F150", identity, sizeof identity);
+        fake_dme_raw("22D542", capability, sizeof capability);
+        fake_dme_raw("1003", extended, sizeof extended);
+        fake_dme_raw("1001", normal, sizeof normal);
+        fake_dme_raw("2ED542", pulse, sizeof pulse);
+        return 0;
     }
     fake_dme_raw("010C", rpm, sizeof rpm);
     fake_dme_raw("010D", kph, sizeof kph);

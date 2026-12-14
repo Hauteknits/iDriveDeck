@@ -38,9 +38,15 @@ int main() {
     assert(!n57DashboardPacket(packet,length,999,0,parsed));
     assert(!n57DashboardPacket(packet,length,1100,1001,parsed));
     packet[3]='8'; assert(!n57DashboardPacket(packet,length,1100,0,parsed));
-    packet[3]='A';
-    /* A real old NBG9 has 40 fields, not a relabelled 41-field NBGA. */
+    packet[3]='B';
+    /* A real NBGA has 41 fields, not a relabelled 42-field NBGB. */
     char* tail=strrchr(packet,' '); assert(tail); *tail=0;
+    tail=strrchr(packet,' '); assert(tail); *tail=0;
+    assert(!n57DashboardPacket(packet,strlen(packet),1100,0,parsed));
+    packet[3]='A';
+    assert(n57DashboardPacket(packet,strlen(packet),1100,1000,parsed));
+    /* A real old NBG9 has 40 fields, not a relabelled 41-field NBGA. */
+    tail=strrchr(packet,' '); assert(tail); *tail=0;
     tail=strrchr(packet,' '); assert(tail); *tail=0;
     assert(!n57DashboardPacket(packet,strlen(packet),1100,0,parsed));
     packet[3]='9';

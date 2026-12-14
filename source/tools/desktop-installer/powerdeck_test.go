@@ -22,11 +22,13 @@ func TestPowerDeckSelectionAndLayouts(t *testing.T) {
 		t.Fatal("PowerDeck removal must remain available", err)
 	}
 	html := string(installerHTML())
-	if strings.Contains(html, `name="apps" value="PowerDeck"`) != powerDeckAvailable() {
-		t.Fatal("PowerDeck install checkbox must match its bundled payload")
+	if strings.Contains(html, "const powerDeckBundled = true;") != powerDeckAvailable() {
+		t.Fatal("PowerDeck install option must match its bundled payload")
 	}
-	if !strings.Contains(html, `name="remove" value="PowerDeck"`) {
-		t.Fatal("PowerDeck removal checkbox is missing")
+	// The catalog builds the checkboxes; removal is offered whether or not the payload is bundled.
+	if !strings.Contains(html, "['PowerDeck','PowerDeck (N57)'") ||
+		!strings.Contains(html, "id === 'PowerDeck' && (mode === 'full' || mode === 'entry' || mode === 'install' && !powerDeckBundled)") {
+		t.Fatal("PowerDeck catalog entry or its install/removal rule is missing")
 	}
 	for _, screen := range []panel{{800, 480}, {960, 480}} {
 		if checkAppLayouts(screen, selection) == nil {

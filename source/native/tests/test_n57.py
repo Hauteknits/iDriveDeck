@@ -173,7 +173,7 @@ class N57Test(unittest.TestCase):
 
     def test_gauges_factory_values_and_gasoline_channels_blank(self):
         p, seen, _ = self.gauges()
-        self.assertEqual(p[0], "NBGA")
+        self.assertEqual(p[0], "NBGB")
         valid = int(p[3])
         value = lambda slot: float(p[5 + 2 * slot])
         self.assertAlmostEqual(value(0), 1.30 * 14.5037738, places=3)
@@ -294,7 +294,7 @@ class N57Test(unittest.TestCase):
                          ["2c03f303", "2c01f30353060102"])
 
     def test_bad_signal_mask_never_starts_a_collector(self):
-        for mask in ("-1", "0", str(1 << 41), str(1 << 64), "1x"):
+        for mask in ("-1", "0", str(1 << 42), str(1 << 64), "1x"):
             with self.subTest(mask=mask):
                 result = subprocess.run([BUILD / "boostdeck-n57", "--demo", "--signals", mask],
                                         capture_output=True, timeout=2)

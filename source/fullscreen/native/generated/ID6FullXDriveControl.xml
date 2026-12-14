@@ -26,7 +26,7 @@
     <hmiStates>
       <hmiState id="100" text="xDrive Control (experimental)">
         <components>
-          <button id="200" text="Read transfer case mode" action="21" selectAction="8124">
+          <button id="200" text="Refresh mode" action="21" selectAction="8124">
             <properties>
               <property id="20" value="62" />
               <property id="21" value="100" />

@@ -12,6 +12,8 @@ class XDriveStatusResources(unittest.TestCase):
         self.tree=ET.parse(NATIVE/'manifests/XDriveControl.xml')
         with ZipFile(NATIVE.parents[1]/'packages/xdrive.zip') as archive:
             self.original=ET.fromstring(archive.read('XDriveControl/XDriveControl.xml'))
+        # Staging adds the menu preview (tools/menu_preview.py); the source manifest never has it.
+        self.original.find('pluginApp/entryButton').attrib.pop('previewModel',None)
 
     def test_status_and_safety_help_use_native_plain_multiline_controls(self):
         for model in ('50','51'):
