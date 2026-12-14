@@ -330,6 +330,12 @@ void diag_link_end(struct diag_link *l,int complete) {
 }
 
 /* Stock 0F0B also addresses VCM; DSC/LMV/EGS routing remains experimental and explicitly scoped. */
+/* SportDeck reads its g-force from DSC: read-only 21 <local id> or 22 <DID>, never writes or sessions. */
+static int sport_dsc_read(const struct diag_link *l, unsigned ecu, const unsigned char *uds, unsigned n) {
+    return ecu == 0x29 && l->cfg.dsi_name && !strcmp(l->cfg.dsi_name, "sportdeck") &&
+           ((n == 2 && uds[0] == 0x21) || (n == 3 && uds[0] == 0x22));
+}
+
 static int xdrive_status_read(unsigned ecu, const unsigned char *uds, unsigned n) {
     unsigned did;
     if (n!=3 || uds[0]!=0x22) return 0;
@@ -367,8 +373,9 @@ static int most_request_link(struct diag_link *l, unsigned ecu, const unsigned c
     if (l->lost) return -1;
     if (!diag_running || n == 0 || n > 16 || ecu > UINT8_MAX) return -3;
     /* Upstream: 22 reads may address other ECUs. The PR keeps DSC (0x29) and the transfer case (0x19)
-     * reachable only by the opted-in xDrive client, whose request lists were checked above. */
-    if (ecu != MOST_ECU_DME && !l->xdrive_control && !l->xdrive_status &&
+     * reachable only by the opted-in xDrive client, whose request lists were checked above; SportDeck
+     * may also read DSC (its g-force source). */
+    if (ecu != MOST_ECU_DME && !l->xdrive_control && !l->xdrive_status && !sport_dsc_read(l,ecu,uds,n) &&
         (uds[0] != 0x22 || ecu == 0x29 || ecu == 0x19) &&
         !(l->cfg.transport == DIAG_AUTO_LIGHTING && ecu == 0x40)) return -3;
     if (l->cfg.kind == DIAG_LOOP && !l->transaction) {

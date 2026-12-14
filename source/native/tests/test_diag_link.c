@@ -1054,6 +1054,30 @@ static int run(const char *name, void (*fn)(void))
 
 #define RUN(fn) (++tests, bad += run(#fn, fn))
 
+/* SportDeck reads g-force from DSC over MOST; nothing else may, and SportDeck may not write to DSC. */
+static void test_sportdeck_reads_dsc_but_cannot_write_it(void) {
+    struct diag_link l;
+    unsigned negative;
+    unsigned char reply[64];
+    const unsigned char motion[]={0x21,0x04}, ack[]={0x61,0x04};
+    const unsigned char write[]={0x2e,0xdb,0xe1,0}, session[]={0x10,3};
+    int sent;
+    start(&l,"up",0,6801,DIAG_AUTO,DIAG_ONESHOT,0);
+    CHECK(diag_link_reserve_oneshot(&l));
+    CHECK(diag_link_up(&l));
+    sent=fake_dsi_req_count(2);
+    CHECK(diag_link_request(&l,0x29,motion,2,ack,2,reply,sizeof reply,100,&negative)==-3); /* boostdeck */
+    CHECK(fake_dsi_req_count(2)==sent);
+    l.cfg.dsi_name="sportdeck";
+    CHECK(diag_link_request(&l,0x29,write,4,ack,2,reply,sizeof reply,100,&negative)==-3);
+    CHECK(diag_link_request(&l,0x29,session,2,ack,2,reply,sizeof reply,100,&negative)==-3);
+    CHECK(diag_link_request(&l,0x19,motion,2,ack,2,reply,sizeof reply,100,&negative)==-3);
+    CHECK(fake_dsi_req_count(2)==sent);
+    diag_link_request(&l,0x29,motion,2,ack,2,reply,sizeof reply,100,&negative);
+    CHECK(fake_dsi_req_count(2)==sent+1);   /* reached the MOST tunnel */
+    finish(&l);
+}
+
 static void test_xdrive_status_policy_is_read_only_and_opt_in(void) {
     struct diag_link l;
     unsigned negative;
@@ -1169,6 +1193,7 @@ int main(void)
     RUN(test_power_engine_most_remains_available_with_aad);
     RUN(test_loop_yields_to_waiter);
     RUN(test_sigterm_during_open);
+    RUN(test_sportdeck_reads_dsc_but_cannot_write_it);
     RUN(test_xdrive_status_policy_is_read_only_and_opt_in);
     RUN(test_xdrive_status_rejects_writes_on_hsfz_too);
     RUN(test_xdrive_control_write_is_exact_fresh_and_single_use);
