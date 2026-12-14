@@ -7,6 +7,15 @@ export QNX_HOST="${QNX_HOST:-/opt/qnx650/host/linux/x86}"
 export QNX_TARGET="${QNX_TARGET:-/opt/qnx650/target/qnx6}"
 export QNX_CONFIGURATION="${QNX_CONFIGURATION:-/etc/qnx}"
 export PATH="$QNX_HOST/usr/bin:$PATH"
+# Stock QNX 6.5 GCC 4.4.2 predates -mno-unaligned-access (GCC 4.7+) and always emits strict-alignment
+# ARM code. Its headers must also see each file's own feature macros before <stddef.h>, so the
+# forced include is only for the newer cross-compilers that accept the alignment flag.
+align=
+c_extra=
+if ntoarm-gcc -mno-unaligned-access -x c -c -o /dev/null /dev/null 2>/dev/null; then
+    align=-mno-unaligned-access
+    c_extra="-include stddef.h"
+fi
 mkdir -p native/out/ID6LibraryLab native/out/link
 for pair in libstdc++.so:libstdc++.so.6 libsocket.so:libsocket.so.3 libm.so:libm.so.2 libscreen.so:libscreen.so.1; do
     linker="${pair%:*}"
@@ -19,14 +28,14 @@ done
 # full-screen apps stay in native/telemetry: ipc/road_jet_frame.h and the engine codes and Road Jet workers.
 shared="${ID6_STANDARD_NATIVE_DIR:-../native}/src"
 telemetry=native/telemetry
-c() { qcc -V4.4.2,gcc_ntoarmv7le -Wc,-std=c99 -include stddef.h -mno-unaligned-access -Wall -Wextra -Werror "$@"; }
+c() { qcc -V4.4.2,gcc_ntoarmv7le -Wc,-std=c99 $c_extra $align -Wall -Wextra -Werror "$@"; }
 c -I"$shared/common" -fPIC -O2 -c "$shared/common/gauge_core.c" -o native/out/gauge_core.o
 build_plugin() {
     name="$1"
     source="$2"
     shift 2
     mkdir -p "native/out/$name"
-    qcc -V4.4.2,gcc_ntoarmv7le_gpp -lang-c++ -Wc,-std=gnu++98 -mno-unaligned-access -Wall -Wextra -Werror \
+    qcc -V4.4.2,gcc_ntoarmv7le_gpp -lang-c++ -Wc,-std=gnu++98 $align -Wall -Wextra -Werror \
         -D_QNX_SOURCE -Inative/sdk -Inative/generated -I"$telemetry/ipc" -I"$shared/common" -I"$shared/ipc" -I"$shared/plugins" -O2 -fno-exceptions -fPIC -shared \
         "native/src/$source.cpp" "$@" "$NBTEVO_FRAMEWORKS_DIR/libAppFramework.A.so" \
         "$NBTEVO_FRAMEWORKS_DIR/libCoreFramework.A.so" -Lnative/out/link -lsocket -lm \

@@ -10,6 +10,15 @@ for lib in libAppFramework.A.so libCoreFramework.A.so; do
     test -f "$frameworks/$lib" || { echo "Missing private framework: $frameworks/$lib" >&2; exit 1; }
 done
 export PATH="$QNX_HOST/usr/bin:$PATH"
+# Stock QNX 6.5 GCC 4.4.2 predates -mno-unaligned-access (GCC 4.7+) and always emits strict-alignment
+# ARM code. Its headers must also see each file's own feature macros before <stddef.h>, so the
+# forced include is only for the newer cross-compilers that accept the alignment flag.
+align=
+c_extra=
+if ntoarm-gcc -mno-unaligned-access -x c -c -o /dev/null /dev/null 2>/dev/null; then
+    align=-mno-unaligned-access
+    c_extra="-include stddef.h"
+fi
 mkdir -p out
 for pair in libm.so:libm.so.2 libsocket.so:libsocket.so.3 libstdc++.so:libstdc++.so.6; do
     name=${pair%:*}
@@ -18,8 +27,8 @@ for pair in libm.so:libm.so.2 libsocket.so:libsocket.so.3 libstdc++.so:libstdc++
 done
 ntoarm-gcc -dumpversion
 ntoarm-gcc -dumpmachine
-c() { qcc -V4.4.2,gcc_ntoarmv7le -Wc,-std=c99 -include stddef.h -mno-unaligned-access -Wall -Wextra -Werror "$@"; }
-cxx() { qcc -V4.4.2,gcc_ntoarmv7le_gpp -lang-c++ -DID6_NATIVE_APP_ACCENT -Wc,-std=gnu++98 -D_QNX_SOURCE -mno-unaligned-access -Wall -Wextra -Werror "$@"; }
+c() { qcc -V4.4.2,gcc_ntoarmv7le -Wc,-std=c99 $c_extra $align -Wall -Wextra -Werror "$@"; }
+cxx() { qcc -V4.4.2,gcc_ntoarmv7le_gpp -lang-c++ -DID6_NATIVE_APP_ACCENT -Wc,-std=gnu++98 -D_QNX_SOURCE $align -Wall -Wextra -Werror "$@"; }
 c -Isrc/common -O2 -fPIC -c src/common/gauge_core.c -o out/core.o
 c -Isrc/common -O2 -fPIC -c src/common/n57.c -o out/n57.o
 
