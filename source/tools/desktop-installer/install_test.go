@@ -572,7 +572,8 @@ func TestInstallLaunchDeck(t *testing.T) {
 	}
 }
 
-func TestInstallXDriveControlWithoutImageArchive(t *testing.T) {
+// Upstream v0.7.20 gives xDrive a menu preview and accent images; its staged layout references them.
+func TestInstallXDriveControlInstallsImageArchive(t *testing.T) {
 	selection, err := choose([]string{"XDriveControl"})
 	if err != nil {
 		t.Fatal(err)
@@ -583,8 +584,8 @@ func TestInstallXDriveControlWithoutImageArchive(t *testing.T) {
 			if _, err := install(shellFixture{dir: dir}, "169.254.21.3", size, false, selection...); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := os.Stat(filepath.Join(dir, "Plugins", "XDriveControl", "XDriveControl_ALL_Images.zip")); !os.IsNotExist(err) {
-				t.Fatalf("native text xDrive must not require an image archive: %v", err)
+			if _, err := os.Stat(filepath.Join(dir, "Plugins", "XDriveControl", "XDriveControl_ALL_Images.zip")); err != nil {
+				t.Fatalf("xDrive layout needs its image archive: %v", err)
 			}
 		})
 	}
