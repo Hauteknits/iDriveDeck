@@ -300,10 +300,9 @@ static void splitUnitChecks(BoostDeck& app) {
     app.testAction(2401);
 }
 
-static std::string toggleText(unsigned slot,unsigned signal,const char* state) {
-    char text[128];
-    snprintf(text,sizeof text,"Gauge %u (%s): %s",slot+1,bd_name(signal),state);
-    return text;
+static void assertSlot(BoostDeck& app,unsigned slot,bool on) {
+    char label[16];snprintf(label,sizeof label,"Gauge %u",slot+1);
+    assert(app.texts[kSlotToggleFirst+slot]==label && app.bools[kSlotCheckedFirst+slot]==on);
 }
 
 static void activeGaugeChecks(BoostDeck& app) {
@@ -312,13 +311,15 @@ static void activeGaugeChecks(BoostDeck& app) {
     loadBoostDeckAssignments(kAssignments,saved,diesel,hidden,true);
     assert(diesel);
     const unsigned slot=2,signal=saved[1][slot];
-    for (unsigned i=0;i<kBoostDeckSlots;++i) assert(i==slot || saved[1][i]!=signal);
-    assert(app.texts[kSlotToggleFirst+slot]==toggleText(slot,signal,"On"));
+    for (unsigned i=0;i<kBoostDeckSlots;++i) {
+        assert(i==slot || saved[1][i]!=signal);
+        assertSlot(app,i,true);
+    }
     assert(launchedMask()&BD_BIT(signal));
 
-    // Switching a slot off hides it and stops polling its signal.
+    // Unticking a slot hides it and stops polling its signal.
     app.testAction(kSlotToggleFirst+slot);finishStopped(app);
-    assert(app.texts[kSlotToggleFirst+slot]==toggleText(slot,signal,"Off"));
+    assertSlot(app,slot,false);
     assert(!(launchedMask()&BD_BIT(signal)));
     const unsigned parts[]={260u+slot,310u+slot,280u+slot,290u+slot};
     for (unsigned i=0;i<4;++i) assert(app.properties[std::make_pair(parts[i],3u)]==0);
@@ -328,14 +329,15 @@ static void activeGaugeChecks(BoostDeck& app) {
 
     // Each profile keeps its own set.
     app.testAction(502);finishStopped(app);
-    assert(app.texts[kSlotToggleFirst+slot]==toggleText(slot,saved[0][slot],"On"));
+    assertSlot(app,slot,true);
     app.testAction(503);finishStopped(app);
-    assert(app.texts[kSlotToggleFirst+slot]==toggleText(slot,signal,"Off"));
+    assertSlot(app,slot,false);
 
-    // A failed save keeps the current state and reports it.
+    // A failed save keeps the current state, reports it and puts the tick back.
     const unsigned launched=collectorLaunches();
+    app.bools[kSlotCheckedFirst+slot]=true;  // as if the HMI ticked the box before the callback
     fail_enabled=true;app.testAction(kSlotToggleFirst+slot);fail_enabled=false;
-    assert(app.texts[kSlotToggleFirst+slot]=="Gauge 3: could not save");
+    assert(app.texts[kSlotToggleFirst+slot]=="Gauge 3: could not save" && !app.bools[kSlotCheckedFirst+slot]);
     fail_enabled=true;app.testAction(kEnableAllGauges);fail_enabled=false;
     assert(app.texts[118]=="Could not save active gauges" && app.properties[std::make_pair(118u,3u)]);
     tick(app);
@@ -344,7 +346,7 @@ static void activeGaugeChecks(BoostDeck& app) {
     // Enable all brings every gauge back.
     app.testAction(kEnableAllGauges);finishStopped(app);
     assert(app.texts[118].empty() && !app.properties[std::make_pair(118u,3u)]);
-    assert(app.texts[kSlotToggleFirst+slot]==toggleText(slot,signal,"On"));
+    for (unsigned i=0;i<kBoostDeckSlots;++i) assertSlot(app,i,true);
     assert(launchedMask()&BD_BIT(signal));
     for (unsigned i=0;i<4;++i) assert(app.properties[std::make_pair(parts[i],3u)]);
 

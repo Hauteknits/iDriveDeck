@@ -80,8 +80,10 @@ void settingValue(const BoostPreferences& prefs, unsigned row, unsigned choice, 
 }
 const char kAssignments[] = "/var/opt/hmi/data/ID5/BoostDeck.signals";
 const char kEnabledSlots[] = "/var/opt/hmi/data/ID5/BoostDeck.enabled";
-// Active gauges page: one toggle per slot (action and label model 5760+slot) and Enable all.
+// Active gauges page: one checkbox per slot (action and label model 5760+slot, ticked model
+// 5780+slot), as in CarPlayDeck's settings, and Enable all.
 const unsigned kSlotToggleFirst = 5760u;
+const unsigned kSlotCheckedFirst = 5780u;
 const unsigned kEnableAllGauges = 5770u;
 
 }
@@ -124,6 +126,8 @@ class BoostDeck : public bmw::PluginApp {
                 char text[64];
                 snprintf(text,sizeof text,"Gauge %u: could not save",failedSlot+1);
                 updateModel(kSlotToggleFirst+failedSlot,bmw::BasicString<char>(text));
+                // The checkbox may already show the new state; put the saved one back.
+                updateModel(kSlotCheckedFirst+failedSlot,slotEnabled(failedSlot));
             } else settingsStatus("Could not save active gauges");
             return;
         }
@@ -617,8 +621,9 @@ void BoostDeck::updateAssignments() {
             caption=railCaption;
         }
         updateModel(370u+i,bmw::BasicString<char>(caption));
-        snprintf(name,sizeof name,"Gauge %u (%s): %s",i+1,bd_name(signal),slotEnabled(i) ? "On" : "Off");
+        snprintf(name,sizeof name,"Gauge %u",i+1);
         updateModel(kSlotToggleFirst+i,bmw::BasicString<char>(name));
+        updateModel(kSlotCheckedFirst+i,slotEnabled(i));
         const unsigned parts[]={260u+i,310u+i,280u+i,290u+i};
         bmw::Parcel visible(slotShown(i));
         for (unsigned part=0;part<4;++part) setProperty(parts[part],3u,visible);

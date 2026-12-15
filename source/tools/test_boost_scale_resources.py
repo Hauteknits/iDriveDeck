@@ -85,17 +85,21 @@ class BoostScaleResources(unittest.TestCase):
                          "Hide emissions gauges", "Show emissions gauges"])
 
     def test_active_gauges_page_toggles_each_slot_in_place(self):
-        # IDs match boost_deck.cpp kSlotToggleFirst and kEnableAllGauges.
+        # IDs match boost_deck.cpp kSlotToggleFirst, kSlotCheckedFirst and kEnableAllGauges.
         entry = self.current.find(".//hmiState[@id='520']/components/button[@action='530']")
         self.assertEqual(entry.get("text"), "Active gauges")
         self.assertEqual(self.current.find(".//pluginApp/actions/hmiAction[@id='530']").get("target"), "530")
         page = self.current.find(".//hmiState[@id='530']")
         self.assertEqual(page.get("parentId"), "520")
-        buttons = page.findall("components/button")
-        self.assertEqual([b.get("action") for b in buttons], ["5770"] + [str(5760 + i) for i in range(9)])
-        self.assertEqual(buttons[0].get("text"), "Enable all gauges")
-        for slot, node in enumerate(buttons[1:]):
-            self.assertEqual(node.get("model"), str(5760 + slot))
+        components = list(page.find("components"))
+        self.assertEqual([(c.tag, c.get("action")) for c in components],
+                         [("button", "5770")] + [("checkbox", str(5760 + i)) for i in range(9)])
+        self.assertEqual(components[0].get("text"), "Enable all gauges")
+        # Wired like CarPlayDeck's checkboxes: raBoolModel tick plus a text model for the label.
+        for slot, node in enumerate(components[1:]):
+            self.assertEqual(node.get("model"), str(5780 + slot))
+            self.assertEqual(node.get("textModel"), str(5760 + slot))
+            self.assertIsNotNone(self.current.find(f".//models/raBoolModel[@id='{5780 + slot}']"))
             self.assertIsNotNone(self.current.find(f".//models/raDataModel[@id='{5760 + slot}'][@modelType='Richtext']"))
         # Plain callbacks: a toggle stays on the page instead of returning to settings.
         for action in ["5770"] + [str(5760 + i) for i in range(9)]:

@@ -25,7 +25,8 @@ DIAL_STEPS = 12
 DIAL_SIZE = 96
 WIDTH, HEIGHT = 1172, 400
 ACTIVE_PAGE = 530    # hmiState, its hmiAction and the settings button
-SLOT_TOGGLE = 5760   # raAction, label model and button per slot (boost_deck.cpp kSlotToggleFirst)
+SLOT_TOGGLE = 5760   # raAction, label model and checkbox per slot (boost_deck.cpp kSlotToggleFirst)
+SLOT_CHECKED = 5780  # ticked state per slot (boost_deck.cpp kSlotCheckedFirst)
 ENABLE_ALL = 5770    # boost_deck.cpp kEnableAllGauges
 SETTINGS = (
     ("Pressure", 3), ("Speed", 2), ("Temperature", 2), ("Gauge style", 2),
@@ -172,7 +173,8 @@ def update_xml():
         options = page(states, target, 500, f"Gauge {i+1}")
         for j, caption in enumerate(SIGNALS):
             radio(options, 3500 + i*64+j, 3500+j, 5300+j, caption)
-    # Active gauges: each button toggles one slot in place, like the DCT button above.
+    # Active gauges: one checkbox per slot, wired like CarPlayDeck's settings checkboxes
+    # (raAction callback, raBoolModel tick, text model). It toggles in place.
     # A switched-off slot is hidden and left out of the collector's polling mask.
     goto(actions, ACTIVE_PAGE, ACTIVE_PAGE)
     button(settings, ACTIVE_PAGE, ACTIVE_PAGE, "Active gauges")
@@ -182,7 +184,9 @@ def update_xml():
     for i in range(SLOTS):
         ET.SubElement(actions, "raAction", id=str(SLOT_TOGGLE + i))
         richtext(models, SLOT_TOGGLE + i)
-        button(active, SLOT_TOGGLE + i, SLOT_TOGGLE + i, model=SLOT_TOGGLE + i)
+        radio_model(models, SLOT_CHECKED + i)
+        ET.SubElement(active, "checkbox", id=str(SLOT_TOGGLE + i), action=str(SLOT_TOGGLE + i),
+                      model=str(SLOT_CHECKED + i), text="", textModel=str(SLOT_TOGGLE + i))
     ET.indent(tree, space="  ")
     tree.write(XML, encoding="utf-8", xml_declaration=True)
 

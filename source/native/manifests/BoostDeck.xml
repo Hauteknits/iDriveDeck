@@ -755,14 +755,23 @@
       <imageIdModel id="328" imageId="58000" />
       <imageIdModel id="338" imageId="57000" />
       <raDataModel id="5760" modelType="Richtext" />
+      <raBoolModel id="5780" />
       <raDataModel id="5761" modelType="Richtext" />
+      <raBoolModel id="5781" />
       <raDataModel id="5762" modelType="Richtext" />
+      <raBoolModel id="5782" />
       <raDataModel id="5763" modelType="Richtext" />
+      <raBoolModel id="5783" />
       <raDataModel id="5764" modelType="Richtext" />
+      <raBoolModel id="5784" />
       <raDataModel id="5765" modelType="Richtext" />
+      <raBoolModel id="5785" />
       <raDataModel id="5766" modelType="Richtext" />
+      <raBoolModel id="5786" />
       <raDataModel id="5767" modelType="Richtext" />
+      <raBoolModel id="5787" />
       <raDataModel id="5768" modelType="Richtext" />
+      <raBoolModel id="5788" />
     </models>
     <hmiStates>
       <hmiState id="100" text="BoostDeck">
@@ -1669,15 +1678,15 @@
       <hmiState id="530" parentId="520" text="Active gauges">
         <components>
           <button id="5770" action="5770" text="Enable all gauges" />
-          <button id="5760" action="5760" text="" model="5760" />
-          <button id="5761" action="5761" text="" model="5761" />
-          <button id="5762" action="5762" text="" model="5762" />
-          <button id="5763" action="5763" text="" model="5763" />
-          <button id="5764" action="5764" text="" model="5764" />
-          <button id="5765" action="5765" text="" model="5765" />
-          <button id="5766" action="5766" text="" model="5766" />
-          <button id="5767" action="5767" text="" model="5767" />
-          <button id="5768" action="5768" text="" model="5768" />
+          <checkbox id="5760" action="5760" model="5780" text="" textModel="5760" />
+          <checkbox id="5761" action="5761" model="5781" text="" textModel="5761" />
+          <checkbox id="5762" action="5762" model="5782" text="" textModel="5762" />
+          <checkbox id="5763" action="5763" model="5783" text="" textModel="5763" />
+          <checkbox id="5764" action="5764" model="5784" text="" textModel="5764" />
+          <checkbox id="5765" action="5765" model="5785" text="" textModel="5765" />
+          <checkbox id="5766" action="5766" model="5786" text="" textModel="5766" />
+          <checkbox id="5767" action="5767" model="5787" text="" textModel="5767" />
+          <checkbox id="5768" action="5768" model="5788" text="" textModel="5768" />
         </components>
       </hmiState>
     </hmiStates>
