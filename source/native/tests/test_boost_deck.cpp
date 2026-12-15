@@ -17,7 +17,7 @@
 #include <vector>
 
 static char fixture_dir[128];
-static bool fail_assignments,fail_preferences,fail_names,fail_rail_scale;
+static bool fail_assignments,fail_preferences,fail_names,fail_rail_scale,fail_enabled;
 static unsigned configured_n57=0x010203;
 static uint64_t fixture_now=100000;
 static int fixture_udp_fd=-1;
@@ -32,6 +32,7 @@ static bool fixture_save(const char* path,const unsigned char* bytes,size_t leng
     if ((fail_assignments && strstr(path,"BoostDeck.signals")) ||
         (fail_preferences && strstr(path,"BoostDeck.prefs")) ||
         (fail_rail_scale && strstr(path,"BoostDeck.rail-scale")) ||
+        (fail_enabled && strstr(path,"BoostDeck.enabled")) ||
         (fail_names && strstr(path,"BoostDeck.panels"))) return false;
     return savePersistentBytes(storagePath(path).c_str(),bytes,length);
 }
@@ -299,6 +300,61 @@ static void splitUnitChecks(BoostDeck& app) {
     app.testAction(2401);
 }
 
+static std::string toggleText(unsigned slot,unsigned signal,const char* state) {
+    char text[128];
+    snprintf(text,sizeof text,"Gauge %u (%s): %s",slot+1,bd_name(signal),state);
+    return text;
+}
+
+static void activeGaugeChecks(BoostDeck& app) {
+    unsigned char saved[2][kBoostDeckSlots];
+    bool diesel,hidden;
+    loadBoostDeckAssignments(kAssignments,saved,diesel,hidden,true);
+    assert(diesel);
+    const unsigned slot=2,signal=saved[1][slot];
+    for (unsigned i=0;i<kBoostDeckSlots;++i) assert(i==slot || saved[1][i]!=signal);
+    assert(app.texts[kSlotToggleFirst+slot]==toggleText(slot,signal,"On"));
+    assert(launchedMask()&BD_BIT(signal));
+
+    // Switching a slot off hides it and stops polling its signal.
+    app.testAction(kSlotToggleFirst+slot);finishStopped(app);
+    assert(app.texts[kSlotToggleFirst+slot]==toggleText(slot,signal,"Off"));
+    assert(!(launchedMask()&BD_BIT(signal)));
+    const unsigned parts[]={260u+slot,310u+slot,280u+slot,290u+slot};
+    for (unsigned i=0;i<4;++i) assert(app.properties[std::make_pair(parts[i],3u)]==0);
+    sampleValue(app,signal,2000);
+    assert(app.texts[300u+slot]=="--");
+    assert(storageBytes(kEnabledSlots)==std::string("E\1\xff\1\xfb\1",6));
+
+    // Each profile keeps its own set.
+    app.testAction(502);finishStopped(app);
+    assert(app.texts[kSlotToggleFirst+slot]==toggleText(slot,saved[0][slot],"On"));
+    app.testAction(503);finishStopped(app);
+    assert(app.texts[kSlotToggleFirst+slot]==toggleText(slot,signal,"Off"));
+
+    // A failed save keeps the current state and reports it.
+    const unsigned launched=collectorLaunches();
+    fail_enabled=true;app.testAction(kSlotToggleFirst+slot);fail_enabled=false;
+    assert(app.texts[kSlotToggleFirst+slot]=="Gauge 3: could not save");
+    fail_enabled=true;app.testAction(kEnableAllGauges);fail_enabled=false;
+    assert(app.texts[118]=="Could not save active gauges" && app.properties[std::make_pair(118u,3u)]);
+    tick(app);
+    assert(collectorLaunches()==launched && !(launchedMask()&BD_BIT(signal)));
+
+    // Enable all brings every gauge back.
+    app.testAction(kEnableAllGauges);finishStopped(app);
+    assert(app.texts[118].empty() && !app.properties[std::make_pair(118u,3u)]);
+    assert(app.texts[kSlotToggleFirst+slot]==toggleText(slot,signal,"On"));
+    assert(launchedMask()&BD_BIT(signal));
+    for (unsigned i=0;i<4;++i) assert(app.properties[std::make_pair(parts[i],3u)]);
+
+    // With every gauge off, only an enabled alert's signal is still polled.
+    for (unsigned i=0;i<kBoostDeckSlots;++i) {app.testAction(kSlotToggleFirst+i);finishStopped(app);}
+    assert(launchedMask()==BD_BIT(BD_COOLANT));
+    app.testAction(kEnableAllGauges);finishStopped(app);
+    assert(launchedMask()==(boostDeckSelectionMask(saved[1],true,false,true)|BD_BIT(BD_COOLANT)));
+}
+
 int main() {
     char directory[]="/tmp/id6-boost-deck-XXXXXX";assert(mkdtemp(directory));
     strcpy(fixture_dir,directory);
@@ -333,6 +389,7 @@ int main() {
 
     railScaleChecks(app);
     splitUnitChecks(app);
+    activeGaugeChecks(app);
 
     app.testAction(504);finishStopped(app);
     assert(!(launchedMask()&BD_BIT(BD_ADBLUE)));
@@ -368,7 +425,7 @@ int main() {
     assert(app.texts[378]=="Rail\n0-2000");
     app.onFinalize();
     unlink(storagePath(kAssignments).c_str());unlink(storagePath(kPreferences).c_str());
-    unlink(storagePath(kRailScalePreferences).c_str());
+    unlink(storagePath(kRailScalePreferences).c_str());unlink(storagePath(kEnabledSlots).c_str());
     assert(rmdir(directory)==0);
     puts("BoostDeck upstream single panel: N57 selectors, masks, dials/settings, emissions and focus stop OK");
 }

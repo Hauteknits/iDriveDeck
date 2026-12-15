@@ -24,6 +24,9 @@ DIAL_FIRST = 57001
 DIAL_STEPS = 12
 DIAL_SIZE = 96
 WIDTH, HEIGHT = 1172, 400
+ACTIVE_PAGE = 530    # hmiState, its hmiAction and the settings button
+SLOT_TOGGLE = 5760   # raAction, label model and button per slot (boost_deck.cpp kSlotToggleFirst)
+ENABLE_ALL = 5770    # boost_deck.cpp kEnableAllGauges
 SETTINGS = (
     ("Pressure", 3), ("Speed", 2), ("Temperature", 2), ("Gauge style", 2),
     ("Alert mode", 2), ("Coolant high", 10), ("Oil temp high", 10),
@@ -169,6 +172,17 @@ def update_xml():
         options = page(states, target, 500, f"Gauge {i+1}")
         for j, caption in enumerate(SIGNALS):
             radio(options, 3500 + i*64+j, 3500+j, 5300+j, caption)
+    # Active gauges: each button toggles one slot in place, like the DCT button above.
+    # A switched-off slot is hidden and left out of the collector's polling mask.
+    goto(actions, ACTIVE_PAGE, ACTIVE_PAGE)
+    button(settings, ACTIVE_PAGE, ACTIVE_PAGE, "Active gauges")
+    active = page(states, ACTIVE_PAGE, 520, "Active gauges")
+    ET.SubElement(actions, "raAction", id=str(ENABLE_ALL))
+    button(active, ENABLE_ALL, ENABLE_ALL, "Enable all gauges")
+    for i in range(SLOTS):
+        ET.SubElement(actions, "raAction", id=str(SLOT_TOGGLE + i))
+        richtext(models, SLOT_TOGGLE + i)
+        button(active, SLOT_TOGGLE + i, SLOT_TOGGLE + i, model=SLOT_TOGGLE + i)
     ET.indent(tree, space="  ")
     tree.write(XML, encoding="utf-8", xml_declaration=True)
 

@@ -79,6 +79,10 @@ void settingValue(const BoostPreferences& prefs, unsigned row, unsigned choice, 
     }
 }
 const char kAssignments[] = "/var/opt/hmi/data/ID5/BoostDeck.signals";
+const char kEnabledSlots[] = "/var/opt/hmi/data/ID5/BoostDeck.enabled";
+// Active gauges page: one toggle per slot (action and label model 5760+slot) and Enable all.
+const unsigned kSlotToggleFirst = 5760u;
+const unsigned kEnableAllGauges = 5770u;
 
 }
 
@@ -101,9 +105,32 @@ class BoostDeck : public bmw::PluginApp {
     unsigned alert_mask_;
     uint64_t retry_at_;
     unsigned char signals_[2][kBarCount];
+    unsigned enabled_[2];  // per profile: bit i set while gauge slot i is shown and polled
     bool diesel_;
     bool hide_emissions_;
     unsigned editing_;
+    bool slotEnabled(unsigned slot) const { return (enabled_[diesel_]>>slot)&1u; }
+    // A slot is drawn only while it is switched on and its signal suits the profile.
+    bool slotShown(unsigned slot) const {
+        return slotEnabled(slot) &&
+               !boostDeckSignalHidden(signals_[diesel_][slot],diesel_,hide_emissions_,n57_index_!=0);
+    }
+    void changeEnabled(unsigned mask,unsigned failedSlot) {
+        unsigned changed[2]={enabled_[0],enabled_[1]};
+        changed[diesel_]=mask;
+        if (changed[diesel_]==enabled_[diesel_]) return;
+        if (!saveBoostDeckEnabled(kEnabledSlots,changed)) {
+            if (failedSlot<kBarCount) {
+                char text[64];
+                snprintf(text,sizeof text,"Gauge %u: could not save",failedSlot+1);
+                updateModel(kSlotToggleFirst+failedSlot,bmw::BasicString<char>(text));
+            } else settingsStatus("Could not save active gauges");
+            return;
+        }
+        enabled_[0]=changed[0];enabled_[1]=changed[1];
+        settingsStatus("");
+        assignmentsChanged();
+    }
     void settingsStatus(const char* message) {
         updateModel(118u,bmw::BasicString<char>(message));
         bmw::Parcel visible(message[0]!=0);
@@ -135,6 +162,7 @@ public:
           received_(0), refreshed_(0), collector_(-1), stopping_(false), gauges_visible_(false),
           shown_(0),focused_(0),n57_index_(0),tone_(-1), last_tone_(0), alert_mask_(0),
           retry_at_(0), diesel_(false),hide_emissions_(false), editing_(kBarCount) {
+        enabled_[0]=enabled_[1]=kBoostDeckAllSlots;
         resetDisplay();
     }
     virtual ~BoostDeck() { shutdown(); }
@@ -214,6 +242,14 @@ public:
                 updateModel(360u,bmw::BasicString<char>("Could not save engine profile"));
             }
         }
+        return true;
+    }
+    template <unsigned Slot> bool toggleGauge(const bmw::Parcel&) {
+        changeEnabled(enabled_[diesel_]^(1u<<Slot),Slot);
+        return true;
+    }
+    bool enableAllGauges(const bmw::Parcel&) {
+        changeEnabled(kBoostDeckAllSlots,kBarCount);
         return true;
     }
     template <bool Hidden> bool hideEmissions(const bmw::Parcel&) {
@@ -333,6 +369,20 @@ bool BoostDeck::onInit() {
         state.m_exec=editors[i];
         addHandlerWithMap(510u+i,11u,state);
     }
+    static const Handler toggles[] = {
+#define TOGGLE(slot) &Action::execImpl<BoostDeck,&BoostDeck::toggleGauge<slot> >
+        TOGGLE(0), TOGGLE(1), TOGGLE(2), TOGGLE(3), TOGGLE(4), TOGGLE(5),
+        TOGGLE(6), TOGGLE(7), TOGGLE(8)
+#undef TOGGLE
+    };
+    typedef char toggle_count[(sizeof toggles/sizeof toggles[0]==kBarCount) ? 1 : -1];
+    (void)sizeof(toggle_count);
+    for (unsigned i=0;i<kBarCount;++i) {
+        action.m_exec=toggles[i];
+        addHandler(kSlotToggleFirst+i,action);
+    }
+    action.m_exec=&Action::execImpl<BoostDeck,&BoostDeck::enableAllGauges>;
+    addHandler(kEnableAllGauges,action);
     static const Handler changes[] = {
 #define SIGNAL(id, name, lo, hi, unit, wide, narrow) &Action::execImpl<BoostDeck,&BoostDeck::changeGauge<BD_##id> >,
 #include "boost_signals.def"
@@ -379,7 +429,8 @@ void BoostDeck::startVisibleCollector() {
     if (!gauges_visible_ || collector_>0 || fd_<0 ||
         bd_mono_ms()<retry_at_) return;
     const DiagnosticGateway gateway("/var/opt/hmi/data/ID5/Plugins/" "BoostDeck" "/gateway-ip.txt");
-    bd_mask mask=boostDeckSelectionMask(signals_[diesel_],diesel_,hide_emissions_,n57_index_!=0);
+    bd_mask mask=boostDeckSelectionMask(signals_[diesel_],diesel_,hide_emissions_,n57_index_!=0,
+                                        enabled_[diesel_]);
     for (unsigned i=0;i<3;++i)
         if (preferences_.choice[BOOST_COOLANT_ALERT+i] &&
             !boostDeckSignalHidden(kAlertSignals[i],diesel_,hide_emissions_,n57_index_!=0)) mask |= BD_BIT(kAlertSignals[i]);
@@ -548,6 +599,7 @@ void BoostDeck::poll() {
 void BoostDeck::loadAssignments() {
     n57_index_=n57_index_file(ID6_N57_SETTINGS);
     loadBoostDeckAssignments(kAssignments,signals_,diesel_,hide_emissions_,n57_index_!=0);
+    loadBoostDeckEnabled(kEnabledSlots,enabled_);
 }
 
 void BoostDeck::updateAssignments() {
@@ -565,8 +617,10 @@ void BoostDeck::updateAssignments() {
             caption=railCaption;
         }
         updateModel(370u+i,bmw::BasicString<char>(caption));
+        snprintf(name,sizeof name,"Gauge %u (%s): %s",i+1,bd_name(signal),slotEnabled(i) ? "On" : "Off");
+        updateModel(kSlotToggleFirst+i,bmw::BasicString<char>(name));
         const unsigned parts[]={260u+i,310u+i,280u+i,290u+i};
-        bmw::Parcel visible(!boostDeckSignalHidden(signal,diesel_,hide_emissions_,n57_index_!=0));
+        bmw::Parcel visible(slotShown(i));
         for (unsigned part=0;part<4;++part) setProperty(parts[part],3u,visible);
         if (i==kVerticalSlot) setProperty(319u,3u,visible);
         for (unsigned candidate=0;candidate<BD_COUNT;++candidate) {
@@ -607,8 +661,7 @@ void BoostDeck::refresh() {
     char vertical_unit[32]="";
     for (unsigned i=0;i<kBarCount;++i) {
         const unsigned signal=signals_[diesel_][i];
-        const bool fresh=!boostDeckSignalHidden(signal,diesel_,hide_emissions_,n57_index_!=0) &&
-                         received_ && bd_is_fresh(&frame_,signal,elapsed);
+        const bool fresh=slotShown(i) && received_ && bd_is_fresh(&frame_,signal,elapsed);
         const double value=fresh ? frame_.value[signal] : 0;
         const unsigned units=preferences_.units(signal);
         const bool rail_si=diesel_ && signal==BD_RAIL && units==2;

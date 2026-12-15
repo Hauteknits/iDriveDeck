@@ -552,6 +552,17 @@
       <hmiAction id="516" target="516" />
       <hmiAction id="517" target="517" />
       <hmiAction id="518" target="518" />
+      <hmiAction id="530" target="530" />
+      <raAction id="5770" />
+      <raAction id="5760" />
+      <raAction id="5761" />
+      <raAction id="5762" />
+      <raAction id="5763" />
+      <raAction id="5764" />
+      <raAction id="5765" />
+      <raAction id="5766" />
+      <raAction id="5767" />
+      <raAction id="5768" />
     </actions>
     <models>
       <imageIdModel id="69" imageId="56300" />
@@ -743,6 +754,15 @@
       <raDataModel id="378" modelType="Richtext" />
       <imageIdModel id="328" imageId="58000" />
       <imageIdModel id="338" imageId="57000" />
+      <raDataModel id="5760" modelType="Richtext" />
+      <raDataModel id="5761" modelType="Richtext" />
+      <raDataModel id="5762" modelType="Richtext" />
+      <raDataModel id="5763" modelType="Richtext" />
+      <raDataModel id="5764" modelType="Richtext" />
+      <raDataModel id="5765" modelType="Richtext" />
+      <raDataModel id="5766" modelType="Richtext" />
+      <raDataModel id="5767" modelType="Richtext" />
+      <raDataModel id="5768" modelType="Richtext" />
     </models>
     <hmiStates>
       <hmiState id="100" text="BoostDeck">
@@ -1131,6 +1151,7 @@
           <button id="128" action="529" text="" model="128" />
           <button id="1051" action="501" text="" model="360" />
           <button id="1050" action="500" text="Configure gauges" />
+          <button id="530" action="530" text="Active gauges" />
         </components>
       </hmiState>
       <hmiState id="521" parentId="520" text="Pressure">
@@ -1643,6 +1664,20 @@
           <radiobutton id="4051" action="3539" model="5339" text="Fuel volume" />
           <radiobutton id="4052" action="3540" model="5340" text="DDE relative torque, % (experimental)" />
           <radiobutton id="4053" action="3541" model="5341" text="Intercooler coolant" />
+        </components>
+      </hmiState>
+      <hmiState id="530" parentId="520" text="Active gauges">
+        <components>
+          <button id="5770" action="5770" text="Enable all gauges" />
+          <button id="5760" action="5760" text="" model="5760" />
+          <button id="5761" action="5761" text="" model="5761" />
+          <button id="5762" action="5762" text="" model="5762" />
+          <button id="5763" action="5763" text="" model="5763" />
+          <button id="5764" action="5764" text="" model="5764" />
+          <button id="5765" action="5765" text="" model="5765" />
+          <button id="5766" action="5766" text="" model="5766" />
+          <button id="5767" action="5767" text="" model="5767" />
+          <button id="5768" action="5768" text="" model="5768" />
         </components>
       </hmiState>
     </hmiStates>

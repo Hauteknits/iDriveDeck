@@ -1,4 +1,4 @@
-== shown, no data yet (99 models changed)
+== shown, no data yet (108 models changed)
   118 text ''
   120 text 'Pressure: psi'
   121 text 'Speed: mph'
@@ -98,6 +98,15 @@
   862 text '0 - 29008 psi'
   863 text '0 - 36259 psi'
   1880 text 'DCT temp (exp.): Off'
+  5760 text 'Gauge 1 (Boost): On'
+  5761 text 'Gauge 2 (AFR): On'
+  5762 text 'Gauge 3 (Timing): On'
+  5763 text 'Gauge 4 (Intake air): On'
+  5764 text 'Gauge 5 (Trans temp): On'
+  5765 text 'Gauge 6 (Rail pressure): On'
+  5766 text 'Gauge 7 (Oil pressure): On'
+  5767 text 'Gauge 8 (Coolant): On'
+  5768 text 'Gauge 9 (Active ethanol): On'
 == first frame (19 models changed)
   300 text '10.5 psi'
   301 text '12.5'

@@ -43,6 +43,33 @@ int main() {
         loadBoostDeckAssignments(path,signals,diesel,hidden,true);
         assert(!diesel && !hidden && signals[1][0]==BD_BOOST);
     }
+    // Active gauges: a switched-off slot leaves the polling mask; the file is separate and per profile.
+    const unsigned char slots[kBoostDeckSlots]={BD_BOOST,BD_RPM,BD_BOOST,BD_IAT,BD_RAIL,BD_MAF,BD_COOLANT,BD_MAP,BD_TORQUE};
+    assert(boostDeckSelectionMask(slots,true,false,true)==boostDeckSelectionMask(slots,true,false,true,kBoostDeckAllSlots));
+    assert(boostDeckSelectionMask(slots,true,false,true,(1u<<0)|(1u<<1))==(BD_BIT(BD_BOOST)|BD_BIT(BD_RPM)));
+    assert(boostDeckSelectionMask(slots,true,false,true,1u<<2)==BD_BIT(BD_BOOST));  // duplicates still poll once
+    assert(boostDeckSelectionMask(slots,true,false,true,0)==0);
+    unsigned enabled[2]={0,0};
+    loadBoostDeckEnabled("/not-present",enabled);
+    assert(enabled[0]==kBoostDeckAllSlots && enabled[1]==kBoostDeckAllSlots);
+    enabled[0]=0x1ff;enabled[1]=0x103;
+    assert(saveBoostDeckEnabled(path,enabled));
+    unsigned char raw[7];FILE* saved=fopen(path,"rb");
+    assert(saved && fread(raw,1,sizeof raw,saved)==6);fclose(saved);
+    assert(raw[0]=='E' && raw[1]==1 && raw[2]==0xff && raw[3]==0x01 && raw[4]==0x03 && raw[5]==0x01);
+    enabled[0]=enabled[1]=0;
+    loadBoostDeckEnabled(path,enabled);
+    assert(enabled[0]==0x1ff && enabled[1]==0x103);
+    enabled[1]=0x200;assert(!saveBoostDeckEnabled(path,enabled));
+    const unsigned char bad[][6]={{'E',1,0,4,0,0},{'E',2,0,0,0,0},{'X',1,0,0,0,0}};
+    for (unsigned i=0;i<sizeof bad/sizeof bad[0];++i) {
+        assert(savePersistentBytes(path,bad[i],sizeof bad[i]));
+        loadBoostDeckEnabled(path,enabled);
+        assert(enabled[0]==kBoostDeckAllSlots && enabled[1]==kBoostDeckAllSlots);
+    }
+    assert(savePersistentBytes(path,raw,5));  // truncated
+    enabled[0]=enabled[1]=0;loadBoostDeckEnabled(path,enabled);
+    assert(enabled[0]==kBoostDeckAllSlots && enabled[1]==kBoostDeckAllSlots);
     assert(unlink(path)==0);
-    puts("BoostDeck single-panel settings: B1-B5 validation, B4 startup migration and N57 availability OK");
+    puts("BoostDeck single-panel settings: B1-B5 validation, B4 startup migration, N57 availability and active gauges OK");
 }

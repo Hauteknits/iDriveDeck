@@ -5,18 +5,47 @@
 #include "gauge_preferences.h"
 #include <string.h>
 
-enum { kBoostDeckSlots=9 };
+enum { kBoostDeckSlots=9, kBoostDeckAllSlots=(1u<<kBoostDeckSlots)-1 };
 inline bool boostDeckSignalHidden(unsigned signal,bool diesel,bool hideEmissions,bool n57=false) {
     if (signal==BD_REL_TORQUE_DDE && (!diesel || !n57)) return true;
     return diesel && ((n57 && !n57_gauge_supported(signal)) ||
         (hideEmissions && (signal==BD_ADBLUE || signal==BD_DPF_SOOT ||
                           signal==BD_DPF_DP || signal==BD_DPF_REGEN_DIST)));
 }
-inline bd_mask boostDeckSelectionMask(const unsigned char* signals,bool diesel,bool hidden,bool n57=false) {
+// enabled holds one bit per slot; a switched-off slot is neither drawn nor polled.
+inline bd_mask boostDeckSelectionMask(const unsigned char* signals,bool diesel,bool hidden,bool n57=false,
+                                      unsigned enabled=kBoostDeckAllSlots) {
     bd_mask mask=0;
     for (unsigned i=0;i<kBoostDeckSlots;++i)
-        if (signals[i]<BD_COUNT && !boostDeckSignalHidden(signals[i],diesel,hidden,n57)) mask|=BD_BIT(signals[i]);
+        if ((enabled & (1u<<i)) && signals[i]<BD_COUNT && !boostDeckSignalHidden(signals[i],diesel,hidden,n57))
+            mask|=BD_BIT(signals[i]);
     return mask;
+}
+// Kept apart from BoostDeck.signals, whose format the fullscreen app also reads.
+// Format: 'E', version 1, then a little-endian 16-bit slot mask per profile (gasoline, diesel).
+// A missing or unreadable file means every slot is on.
+inline void loadBoostDeckEnabled(const char* path,unsigned (&enabled)[2]) {
+    enabled[0]=enabled[1]=kBoostDeckAllSlots;
+    FILE* file=fopen(path,"rb");
+    if (!file) return;
+    unsigned char bytes[6];
+    const size_t length=fread(bytes,1,sizeof bytes,file);
+    const bool complete=fgetc(file)==EOF && !ferror(file);
+    fclose(file);
+    if (!complete || length!=sizeof bytes || bytes[0]!='E' || bytes[1]!=1) return;
+    unsigned loaded[2];
+    for (unsigned p=0;p<2;++p) {
+        loaded[p]=bytes[2+2*p]|(static_cast<unsigned>(bytes[3+2*p])<<8);
+        if (loaded[p]>kBoostDeckAllSlots) return;
+    }
+    enabled[0]=loaded[0];enabled[1]=loaded[1];
+}
+inline bool saveBoostDeckEnabled(const char* path,const unsigned (&enabled)[2]) {
+    if (enabled[0]>kBoostDeckAllSlots || enabled[1]>kBoostDeckAllSlots) return false;
+    const unsigned char bytes[6]={'E',1,
+        static_cast<unsigned char>(enabled[0]&0xff),static_cast<unsigned char>(enabled[0]>>8),
+        static_cast<unsigned char>(enabled[1]&0xff),static_cast<unsigned char>(enabled[1]>>8)};
+    return savePersistentBytes(path,bytes,sizeof bytes);
 }
 inline bool migrateN57EngineLoad(unsigned char (&signals)[2][kBoostDeckSlots]) {
     bool changed=false;
