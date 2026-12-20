@@ -7,7 +7,7 @@ Videos of the latest update can be found on Instagram at [@b58devkev](https://ww
 
 > **v0.8.0 has been withdrawn.** Some NBT Evo head units repeatedly restarted after installing the update. The latest available release is v0.7.22. A recovery build and fix are being prepared.
 
-[Download v0.7.22 for macOS or Windows](https://github.com/inotbarnacle/iDriveDeck/releases/tag/installer-v0.7.22) · [Installation guide](Installer.md) · [Change notes](CHANGELOG.md)
+[Download v0.7.22 for macOS or Windows](https://github.com/inotbarnacle/iDriveDeck/releases/tag/installer-v0.7.22) · [Installation guide](https://github.com/inotbarnacle/iDriveDeck/blob/installer-v0.7.22/Installer.md) · [Change notes](CHANGELOG.md)
 
 ## NBT Evo ID6
 
