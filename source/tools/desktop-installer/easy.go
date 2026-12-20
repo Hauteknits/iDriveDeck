@@ -15,6 +15,7 @@ type request struct {
 	Head, Gateway, Local, Fingerprint   string
 	Version, DisplayResolution          string
 	WiFi, CheckOnly, Uninstall, CarPlay bool
+	Recovery                            bool
 }
 
 type outcome struct {
@@ -52,6 +53,9 @@ func selectMenus(names []string, removal bool) ([]plugin, error) {
 }
 
 func perform(in request) outcome {
+	if in.Recovery {
+		return recoverHUD(in)
+	}
 	fail := func(err error) outcome { return outcome{Message: err.Error()} }
 	if in.CheckOnly && in.Uninstall {
 		return fail(errors.New("Choose one operation at a time."))

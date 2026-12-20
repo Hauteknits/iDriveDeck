@@ -21,6 +21,9 @@ import (
 //go:embed index.html
 var page embed.FS
 
+// Set for the standalone recovery-only distribution.
+var recoveryOnly string
+
 func main() {
 	noBrowser := flag.Bool("no-browser", false, "print the local app URL for development")
 	flag.Parse()
@@ -38,6 +41,9 @@ func main() {
 	host := listener.Addr().String()
 	origin := "http://" + host
 	url := origin + prefix
+	if recoveryOnly == "1" {
+		url += "?recovery=1"
+	}
 	var operations sync.Mutex
 	mux := http.NewServeMux()
 	html, _ := page.ReadFile("index.html")
@@ -78,6 +84,10 @@ func main() {
 			decoder.DisallowUnknownFields()
 			if err := decoder.Decode(&in); err != nil || decoder.Decode(new(any)) != io.EOF {
 				reply(outcome{Message: "Choose your apps and try again."})
+				return
+			}
+			if recoveryOnly == "1" && !in.Recovery {
+				reply(outcome{Message: "This recovery build can only disable HUD-Deck."})
 				return
 			}
 			reply(perform(in))

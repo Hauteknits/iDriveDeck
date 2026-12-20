@@ -5,7 +5,7 @@ Vehicle gauges, tuning controls, diagnostics, and more under **My Vehicle** on B
 
 Videos of the latest update can be found on Instagram at [@b58devkev](https://www.instagram.com/b58devkev/).
 
-> **v0.8.0 has been withdrawn.** Some NBT Evo head units repeatedly restarted after installing the update. The latest available release is v0.7.22. A recovery build and fix are being prepared.
+> **v0.8.0 has been withdrawn.** Some NBT Evo head units repeatedly restarted after installing the update. The latest available release is v0.7.22. If you are affected by a startup loop, use the recovery-only utility for [macOS](https://github.com/inotbarnacle/iDriveDeck/releases/download/installer-v0.7.22/iDriveDeck-Recovery-macOS.zip) or [Windows](https://github.com/inotbarnacle/iDriveDeck/releases/download/installer-v0.7.22/iDriveDeck-Recovery-Windows.zip). It retries SSH during startup and moves HUD-Deck to a backup. A HUD fix is being tested.
 
 [Download v0.7.22 for macOS or Windows](https://github.com/inotbarnacle/iDriveDeck/releases/tag/installer-v0.7.22) · [Installation guide](https://github.com/inotbarnacle/iDriveDeck/blob/installer-v0.7.22/Installer.md) · [Change notes](CHANGELOG.md)
 

@@ -26,7 +26,7 @@ dialog{width:min(31rem,calc(100% - 32px));border-radius:12px;border:1px solid #5
 <h1>App installer</h1><p>Install vehicle menus and CarPlayDeck for your head unit.</p></header>
 <form id="installer">
 <div class="setup"><label>Head unit<select id="platform"><option value="nbt">NBT Evo (iDrive 6)</option><option value="entry">EntryNav2</option></select></label>
-<label>Operation<select id="operation"><option value="fullscreen">Install full-screen apps</option><option value="install">Install EntryNav2 native menus</option><option value="uninstall">Uninstall menus</option><option value="remove-fullscreen">Uninstall full-screen apps</option><option value="projection">CarPlayDeck</option></select></label></div>
+<label>Operation<select id="operation"><option value="fullscreen">Install full-screen apps</option><option value="install">Install EntryNav2 native menus</option><option value="uninstall">Uninstall menus</option><option value="remove-fullscreen">Uninstall full-screen apps</option><option value="projection">CarPlayDeck</option><option value="recovery">Recover v0.8.0 bootloop</option></select></label></div>
 <p class="selection-note" id="selection-note"></p>
 <div class="row selection-actions" id="selection-actions"><button type="button" id="select-all">Select all</button><button type="button" id="clear-all">Clear all</button><span id="selection-count" aria-live="polite"></span></div>
 <fieldset id="install-menus"><legend class="mode-title">Menus to install</legend><div id="install-catalog"></div></fieldset>
@@ -150,13 +150,14 @@ function updateOperation() {
   for (const option of operation.options) option.disabled = entry ? !['install', 'uninstall'].includes(option.value) : option.value === 'install';
   if (operation.selectedOptions[0].disabled) operation.value = entry ? 'install' : 'fullscreen';
   const projection = operation.value === 'projection';
+  const recovery = operation.value === 'recovery';
   const removing = operation.value === 'uninstall' || operation.value === 'remove-fullscreen';
   const full = operation.value === 'fullscreen' || operation.value === 'remove-fullscreen';
   if (entry && lastEntryMode !== removing) { buildCatalog('entry',removing); lastEntryMode = removing; }
-  byID('selection-note').textContent = projection ? '' : removing ? 'Select the menus to move to a backup on the head unit.' :
+  byID('selection-note').textContent = recovery ? 'Connect wired ENET. Start recovery, then use the Bavarian SSH Client to enable temporary SSH during the BMW startup logo. The tool will retry for about 100 seconds and move HUD-Deck to a backup.' : projection ? '' : removing ? 'Select the menus to move to a backup on the head unit.' :
     'Select each menu you want. Unchecked vehicle menus are backed up and removed during installation. CarPlayDeck is managed separately when selected.';
-  byID('selection-actions').hidden = projection;
-  byID('install-menus').hidden = byID('install-menus').disabled = projection || removing || entry || full;
+  byID('selection-actions').hidden = projection || recovery;
+  byID('install-menus').hidden = byID('install-menus').disabled = projection || recovery || removing || entry || full;
   byID('remove-menus').hidden = byID('remove-menus').disabled = !removing || entry || full;
   byID('entry-menus').hidden = byID('entry-menus').disabled = projection || !entry;
   byID('fullscreen-menus').hidden = byID('fullscreen-menus').disabled = !full || removing;
@@ -164,10 +165,10 @@ function updateOperation() {
   byID('entry-password-label').hidden = !entry;
   byID('entry-password-label').style.display = entry ? '' : 'none';
   byID('entry-password').disabled = !entry;
-  byID('adapter').disabled = entry;
+  byID('adapter').disabled = entry || recovery;
   byID('version').disabled = entry;
   byID('nbt-resolution-label').style.display = entry ? 'none' : '';
-  if (entry) byID('adapter').value = 'enet';
+  if (entry || recovery) byID('adapter').value = 'enet';
   const phone = document.querySelector('input[name="phone"]:checked').value;
   const agent = projection && !entry;
   byID('projection').hidden = byID('projection').disabled = !projection;
@@ -175,9 +176,9 @@ function updateOperation() {
   byID('no-projection').hidden = !entry;
   byID('connection').hidden = projection && !agent;
   install.hidden = projection && entry;
-  check.hidden = check.disabled = removing || (projection && !agent);
+  check.hidden = check.disabled = recovery || removing || (projection && !agent);
   check.textContent = 'Check compatibility';
-  install.textContent = projection ? 'Install CarPlayDeck' : removing ? 'Uninstall selected menus' : 'Install selected menus';
+  install.textContent = recovery ? 'Disable HUD-Deck and recover' : projection ? 'Install CarPlayDeck' : removing ? 'Uninstall selected menus' : 'Install selected menus';
   updateCount();
 }
 operation.addEventListener('change', updateOperation);
@@ -186,6 +187,16 @@ platform.addEventListener('change', () => {
   if (platform.value === 'entry') byID('connection').open = true;
   updateOperation();
 });
+const recoveryOnly = new URLSearchParams(location.search).get('recovery') === '1';
+if (recoveryOnly) {
+  platform.value = 'nbt';
+  operation.value = 'recovery';
+  document.querySelector('header h1').textContent = 'iDriveDeck recovery';
+  document.querySelector('header p').textContent = 'Restore startup by temporarily removing HUD-Deck.';
+  byID('connection').open = true;
+  platform.closest('label').hidden = true;
+  operation.closest('label').hidden = true;
+}
 updateOperation();
 let pending;
 function report(message, error = false) {
@@ -202,10 +213,10 @@ async function run(request) {
   install.disabled = true;
   quit.disabled = true;
   operation.disabled = platform.disabled = true;
-  const progress = request.Projection ? 'Checking the head unit and verifying CarPlayDeck…' :
+  const progress = request.Recovery ? 'Waiting for SSH during iDrive startup…' : request.Projection ? 'Checking the head unit and verifying CarPlayDeck…' :
     request.Uninstall ? 'Moving selected menus to backup…' :
     request.CheckOnly ? 'Checking compatibility…' : 'Checking iDrive and installing selected menus…';
-  report(request.Head ? progress : 'Finding iDrive on the adapter…');
+  report(request.Head || request.Recovery ? progress : 'Finding iDrive on the adapter…');
   try {
     const result = await post('install', request);
     if (result.State === 'trust') {
@@ -229,6 +240,9 @@ async function run(request) {
 form.addEventListener('submit', event => {
   event.preventDefault();
   const fields = new FormData(form);
+  if (operation.value === 'recovery') {
+    return run({Platform:'nbt', Recovery:true, Head:byID('head').value, WiFi:false});
+  }
   const removing = operation.value === 'uninstall' || operation.value === 'remove-fullscreen';
   const full = operation.value === 'fullscreen' || operation.value === 'remove-fullscreen';
   const entry = platform.value === 'entry';

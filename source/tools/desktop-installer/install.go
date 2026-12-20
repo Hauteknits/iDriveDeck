@@ -53,6 +53,10 @@ func firmwareName(text string) string {
 }
 
 func sshConnect(in vehicleInput) (*ssh.Client, net.Conn, string, error) {
+	return sshConnectTimeout(in, 4*time.Second, 8*time.Second)
+}
+
+func sshConnectTimeout(in vehicleInput, dialTimeout, handshakeTimeout time.Duration) (*ssh.Client, net.Conn, string, error) {
 	config := &ssh.ClientConfig{
 		User: "root",
 		Config: ssh.Config{
@@ -82,11 +86,11 @@ func sshConnect(in vehicleInput) (*ssh.Client, net.Conn, string, error) {
 		}
 		return nil
 	}
-	c, err := enetDial(in.Local, in.Head, "22", 4*time.Second)
+	c, err := enetDial(in.Local, in.Head, "22", dialTimeout)
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("could not reach head unit SSH: %w", err)
 	}
-	_ = c.SetDeadline(time.Now().Add(8 * time.Second))
+	_ = c.SetDeadline(time.Now().Add(handshakeTimeout))
 	conn, channels, requests, err := ssh.NewClientConn(c, net.JoinHostPort(in.Head, "22"), config)
 	if err != nil {
 		c.Close()
