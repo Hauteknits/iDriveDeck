@@ -2,12 +2,10 @@ package main
 
 import (
 	"bytes"
-	"encoding/xml"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -838,18 +836,24 @@ func TestCustomFullScreenSelectionAndOptionalUpdates(t *testing.T) {
 	}
 }
 
-func TestHUDDeckInstallAndCountryPayload(t *testing.T) {
+func TestReleaseRetiresHUDDeck(t *testing.T) {
+	if _, err := bundled.ReadFile("payload/HUDDeck/HUDDeck.manifest"); err == nil {
+		t.Fatal("withdrawn HUD-Deck remains bundled")
+	}
+	if _, err := selectMenus([]string{"HUDDeck"}, false); err == nil {
+		t.Fatal("withdrawn HUD-Deck remains selectable")
+	}
 	dir := t.TempDir()
 	runner := shellFixture{dir: dir}
-	legacy := filepath.Join(dir, "Plugins", "HUDPlus")
-	if err := os.MkdirAll(legacy, 0755); err != nil {
+	old := filepath.Join(dir, "Plugins", "HUDDeck")
+	if err := os.MkdirAll(old, 0755); err != nil {
 		t.Fatal(err)
 	}
-	manifest := []byte("<plugin><name>HUDPlus</name><config><dependencies><pluginAppConnector><id>239</id></pluginAppConnector></dependencies></config></plugin>")
-	if err := os.WriteFile(filepath.Join(legacy, "HUDPlus.manifest"), manifest, 0644); err != nil {
+	manifest := []byte("<plugin><name>HUDDeck</name><config><dependencies><pluginAppConnector><id>249</id></pluginAppConnector></dependencies></config></plugin>")
+	if err := os.WriteFile(filepath.Join(old, "HUDDeck.manifest"), manifest, 0644); err != nil {
 		t.Fatal(err)
 	}
-	requested, err := selectMenus([]string{"HUDDeck"}, false)
+	requested, err := selectMenus([]string{"BoostDeck"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -861,114 +865,10 @@ func TestHUDDeckInstallAndCountryPayload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
-		t.Fatalf("legacy HUDPlus was not retired: %v", err)
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatal("withdrawn HUD-Deck remains installed", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, filepath.Base(backup), "old-HUDPlus", "HUDPlus.manifest")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, filepath.Base(backup), "old-HUDDeck", "HUDDeck.manifest")); err != nil {
 		t.Fatal(err)
-	}
-	live := filepath.Join(dir, "Plugins", "HUDDeck")
-	for _, name := range []string{"HUDDeck.manifest", "HUDDeck.xml", "libHUDDeck.so", "hud-auto.sh", "hud-f15.so", "hud-f30.so", "hud-sport.so", "hud-sportbar-qnx", "camera-US.txt", "camera-CA.txt", "camera-UA.txt", "camera-GB.txt"} {
-		if _, err := os.Stat(filepath.Join(live, name)); err != nil {
-			t.Fatal(name, err)
-		}
-	}
-	paths, err := filepath.Glob(filepath.Join(live, "camera-*.txt"))
-	if err != nil || len(paths) != 124 {
-		t.Fatalf("country payload: %d files, %v", len(paths), err)
-	}
-	data, err := os.ReadFile(filepath.Join(live, "HUDDeck.xml"))
-	if err != nil || !bytes.Contains(data, []byte("Red light camera / speed camera")) {
-		t.Fatal("camera menu missing", err)
-	}
-	for _, name := range []string{"Tach1"} {
-		if !bytes.Contains(data, []byte(`text="`+name+`"`)) {
-			t.Fatal("HUD style missing", name)
-		}
-	}
-	for _, name := range []string{"Tach2", "Curved Tach", "Minimal", "Sequential Sport Bar", "M Sport", "Curved Sport", "Tyre pressure", "Oil and coolant", "Tyre settings"} {
-		if bytes.Contains(data, []byte(`text="`+name+`"`)) {
-			t.Fatal("obsolete HUD style remains", name)
-		}
-	}
-	var hudMenu struct {
-		Pages []struct {
-			ID         int `xml:"id,attr"`
-			Components struct {
-				Items []struct {
-					XMLName xml.Name
-					Text    string `xml:"text,attr"`
-					Action  int    `xml:"action,attr"`
-					Select  int    `xml:"selectAction,attr"`
-					Props   []struct {
-						ID    int    `xml:"id,attr"`
-						Value string `xml:"value,attr"`
-					} `xml:"properties>property"`
-				} `xml:",any"`
-			} `xml:"components"`
-		} `xml:"pluginApp>hmiStates>hmiState"`
-	}
-	if err := xml.Unmarshal(data, &hudMenu); err != nil {
-		t.Fatal(err)
-	}
-	selectActions := map[int]bool{}
-	countryActions := map[int]bool{}
-	alwaysButton := false
-	routeCount := 0
-	for _, page := range hudMenu.Pages {
-		if page.ID == 64800 {
-			continue // The menu preview has no controller actions.
-		}
-		routeCount++
-		lastY, buttonX, buttons := -1, -1, 0
-		for _, control := range page.Components.Items {
-			if control.XMLName.Local == "checkbox" {
-				t.Fatal("HUD toggles must use normal controller buttons")
-			}
-			if control.XMLName.Local != "button" {
-				continue
-			}
-			buttons++
-			routeCount++
-			if control.Select == 0 || selectActions[control.Select] {
-				t.Fatal("missing or duplicate focus action", page.ID, control.Text)
-			}
-			selectActions[control.Select] = true
-			x, y := -1, -1
-			for _, prop := range control.Props {
-				switch prop.ID {
-				case 20:
-					x, _ = strconv.Atoi(prop.Value)
-				case 21:
-					y, _ = strconv.Atoi(prop.Value)
-				}
-			}
-			if y <= lastY || x < 0 || (buttonX >= 0 && x != buttonX) {
-				t.Fatal("HUD button order is not a vertical list", page.ID, control.Text)
-			}
-			lastY, buttonX = y, x
-			if page.ID == 100 && control.Text == "Always show HUD" && control.Action == 22 {
-				alwaysButton = true
-			}
-			if control.Action >= 10000 {
-				countryActions[control.Action] = true
-			}
-		}
-		if buttons < 1 || buttons > 6 {
-			t.Fatalf("HUD page %d has %d controller rows", page.ID, buttons)
-		}
-	}
-	if !alwaysButton || len(countryActions) != 124 || routeCount > 256 {
-		t.Fatalf("unexpected HUD focus or country coverage: always=%v countries=%d routes=%d", alwaysButton, len(countryActions), routeCount)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "Plugins", "ID6LibraryLab", "ID6LibraryLab.manifest")); !os.IsNotExist(err) {
-		t.Fatal("unexpected visible App Updates")
-	}
-	removal, err := fullScreenRemoval(requested)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, count, err := uninstall(runner, removal); err != nil || count != 1 {
-		t.Fatal(count, err)
 	}
 }

@@ -1,5 +1,13 @@
 # Change notes
 
+## v0.8.1
+
+- Restores the v0.8.0 themes and individually selectable menus while withdrawing HUD-Deck.
+- Replacing installed menus retires HUD-Deck from the withdrawn release.
+- CarPlayDeck uses the standard NBT Evo HUD-only integration and restores startup recovery for interrupted starts. Directions are enabled from the menu after installation.
+- Fixes the EntryNav2 CarPlay bridge dependency on older glibc systems.
+- Includes the recovery operation for affected NBT Evo head units.
+
 ## v0.8.0
 
 - Adds individually selectable menus and optional App Updates and CarPlayDeck.

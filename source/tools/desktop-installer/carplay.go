@@ -76,7 +76,15 @@ func readCarPlayPayload(data []byte) (map[string][]byte, error) {
 		return nil, err
 	}
 	files["plugin/restart.sh"] = carPlayMenuRestartScript()
+	files["plugin/boot.sh"], err = carPlayBootRecovery(files["plugin/boot.sh"])
+	if err != nil {
+		return nil, err
+	}
 	files[carPlayScript], err = carPlayInstallerRestart(files[carPlayScript])
+	if err != nil {
+		return nil, err
+	}
+	files[carPlayScript], err = carPlayDisableByDefault(files[carPlayScript])
 	return files, err
 }
 
@@ -132,18 +140,12 @@ func performCarPlay(r remoteRunner, preview bool) (string, error) {
 }
 
 func performCarPlayAction(r remoteRunner, preview, removing bool, cluster string) (string, error) {
-	if removing {
-		installed, err := r.run("if test -e "+carPlayLive+"; then echo installed; fi", nil, 128)
-		if err != nil {
-			return "", err
-		}
-		if strings.TrimSpace(string(installed)) != "installed" {
-			return "CarPlayDeck is not installed.", nil
-		}
-	}
-	if _, err := r.run("test ! -L "+carPlayLive+" && { test ! -e "+carPlayLive+
-		" || test -f "+carPlayLive+"/hud_only; }", nil, 512); err != nil {
-		return "", errors.New("An existing CarPlay installation needs its original installer before installing CarPlayDeck.")
+	// A crash-recovery reset can leave the HUD-only directory empty, or
+	// remove it while its route-guidance wrapper remains. The upstream
+	// uninstall transaction restores its original files in either case.
+	if _, err := r.run(emptyDirectoryScript+"test ! -L "+carPlayLive+" && { test ! -e "+carPlayLive+
+		" || empty_directory "+carPlayLive+" || test -f "+carPlayLive+"/hud_only; }", nil, 512); err != nil {
+		return "", errors.New("An existing complete CarPlay installation needs its original installer before installing CarPlayDeck.")
 	}
 	files, err := downloadCarPlay()
 	if err != nil {
@@ -154,10 +156,14 @@ func performCarPlayAction(r remoteRunner, preview, removing bool, cluster string
 		return "", err
 	}
 	stage := "/fs/sda1/opt/id6apps-carplay-" + hex.EncodeToString(nonce[:])
-	if !removing && cluster == "" {
-		cluster = automaticCarPlayCluster(r, stage, files["plugin/libcpprobe.so"])
+	// Use the upstream installer’s automatic cluster detection for the
+	// standard HUD-only route integration, as in v0.7.22.
+	message, err := stageCarPlayAction(r, stage, files, preview, removing, cluster)
+	if err == nil && !preview {
+		// Retire the additional map hook from the withdrawn v0.8.0 build.
+		_, err = r.run("if test -f "+mapDir+"/idrivedeck; then rm -f "+mapDir+"/enable "+mapDir+"/enable.auto-off; fi", nil, 512)
 	}
-	return installCarPlayDeck(r, stage, files, preview, removing, cluster)
+	return message, err
 }
 
 func stageCarPlay(r remoteRunner, stage string, files map[string][]byte, preview bool) (string, error) {
@@ -220,10 +226,7 @@ func stageCarPlayAction(r remoteRunner, stage string, files map[string][]byte, p
 	if _, err := r.run("test -f "+carPlayLive+"/hud_only && test -f "+carPlayLive+"/librghook.so", nil, 512); err != nil {
 		return "", errors.New("CarPlayDeck did not verify after installation. Inspect the on-unit backup before retrying.")
 	}
-	if _, err := r.run("cat > /var/opt/hmi/data/rw/carplaymenu/hud_car", []byte("auto"), 512); err != nil {
-		return "", fmt.Errorf("CarPlayDeck installed but automatic HUD setting could not be saved: %w", err)
-	}
-	return carPlayDeckMessage(string(output)) + "\nRestart iDrive while parked to load CarPlayDeck under Media/Radio.", nil
+	return carPlayDeckMessage(string(output)) + "\nRestart iDrive to load CarPlayDeck under Media/Radio, then enable CarPlay directions in HUD.", nil
 }
 
 var carPlayRemovedButtons = regexp.MustCompile(`(?s)<button\b[^>]*action="(?:120|144)"[^>]*/>`)
@@ -299,4 +302,62 @@ func automaticCarPlayCluster(r remoteRunner, stage string, probe []byte) string 
 		return "most"
 	}
 	return ""
+}
+
+// Restore boot recovery for the HUD-only installation. If two consecutive
+// boots fail, disable both the plugin and its route wrapper before iDrive
+// reaches its own repeated-reset recovery. A healthy boot clears the marker.
+func carPlayBootRecovery(data []byte) ([]byte, error) {
+	script := string(data)
+	bypass := `if [ -f $PL/hud_only ]; then
+  # the HUD-only menu (turn-by-turn-only install) patches nothing and may never be started (a car not coded for apps): no guard
+  rm -f $D/boot_pending $D/boot_strikes
+elif [ "$(pidin -p HmiMain3D 2>/dev/null | grep -c HmiMain3D)" != 0 ]; then`
+	replacement := `if [ "$(pidin -p HmiMain3D 2>/dev/null | grep -c HmiMain3D)" != 0 ]; then`
+	threshold := `  if [ $n -ge 3 ]; then`
+	if !strings.Contains(script, bypass) || !strings.Contains(script, threshold) {
+		return nil, errors.New("CarPlayDeck upstream boot recovery block does not match")
+	}
+	script = strings.Replace(script, bypass, replacement, 1)
+	script = strings.Replace(script, threshold, `  if [ -f $PL/hud_only ] && [ $n -ge 2 ]; then
+    echo 1 > $D/safe_mode
+    if [ -f $PL/CarPlayMenu.manifest ]; then
+      mv $PL/CarPlayMenu.manifest $PL/CarPlayMenu.manifest.disabled
+    fi
+    log "HUD-only integration disabled after two interrupted starts"
+    rm -f $D/boot_pending
+    echo 0 > $D/boot_strikes
+    return 0
+  fi
+  if [ $n -ge 3 ]; then`, 1)
+	// The HUD-only menu has no reason to relink the layout or Connectivity
+	// binaries. The stock paths for other features remain untouched.
+	const marker = "# Enable fullscreen: the MINI"
+	if !strings.Contains(script, marker) {
+		return nil, errors.New("CarPlayDeck upstream route linking block does not match")
+	}
+	script = strings.Replace(script, marker, `if [ -f "$PL/hud_only" ]; then
+  [ -f "$D/bin/mm-ipod" ] && relink mm-ipod /opt/conn/bin/carplay/mm-ipod hud_guidance
+  [ -f "$D/carplay-conn.ini" ] && relink carplay-conn.ini /var/opt/conn/carplay/carplay.ini carplay-conn.ini
+  exit 0
+fi
+
+`+marker, 1)
+	return []byte(script), nil
+}
+
+// Start with stock CarPlay on the first boot. The installed menu can enable
+// route guidance after iDrive has loaded successfully. A stale wrapper also
+// runs the original mm-ipod without a hook while guidance or safe mode is off.
+func carPlayDisableByDefault(data []byte) ([]byte, error) {
+	script := string(data)
+	enable := `    echo 1 > "$BACKUP/staged-settings/hud_guidance" || die 'Cannot stage the hud_guidance switch.'`
+	hook := `[ -f $L ] && export LD_PRELOAD=$L${LD_PRELOAD:+:$LD_PRELOAD}`
+	if !strings.Contains(script, enable) || !strings.Contains(script, hook) {
+		return nil, errors.New("CarPlayDeck upstream route wrapper does not match")
+	}
+	script = strings.Replace(script, enable, `    # CarPlay directions start disabled; enable them in the CarPlayDeck menu.`, 1)
+	script = strings.Replace(script, hook, `[ -f "$R/carplaymenu/hud_guidance" ] && [ ! -f "$R/carplaymenu/safe_mode" ] && [ -f "$L" ] && export LD_PRELOAD=$L${LD_PRELOAD:+:$LD_PRELOAD}`, 1)
+	script = strings.ReplaceAll(script, "hud_guidance switch on", "hud_guidance switch off until enabled in CarPlayDeck")
+	return []byte(script), nil
 }

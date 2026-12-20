@@ -5,6 +5,9 @@ import (
 	"bytes"
 	"encoding/xml"
 	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -112,5 +115,59 @@ func TestCarPlayDeckOnOffRestart(t *testing.T) {
 	reset, _, ended := strings.Cut(reset, "\n}\n")
 	if !found || !ended || !strings.Contains(reset, "restart_idrive") || strings.Contains(reset, "libcpreboot.so") {
 		t.Fatal("CarPlayDeck installer restart does not use OnOff appreset exclusively")
+	}
+}
+
+func TestCarPlayDeckBootRecovery(t *testing.T) {
+	files, err := readCarPlayPayload(carPlayBase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(files["plugin/boot.sh"])
+	// Only exercise the startup guard. Actual path-manager links are not
+	// created in this host fixture.
+	guard, _, ok := strings.Cut(script, "# relink <file")
+	if !ok {
+		t.Fatal("missing boot guard")
+	}
+	folder := t.TempDir()
+	data := filepath.Join(folder, "settings")
+	plugin := filepath.Join(folder, "plugin")
+	bin := filepath.Join(folder, "bin")
+	for _, p := range []string{data, plugin, bin} {
+		if err := os.MkdirAll(p, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range []string{"CarPlayMenu.manifest", "hud_only"} {
+		if err := os.WriteFile(filepath.Join(plugin, p), []byte("1"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(bin, "pidin"), []byte("#!/bin/sh\nexit 1\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		cmd := exec.Command("/bin/sh", "-c", guard)
+		cmd.Env = append(os.Environ(), "CPM_DIR="+data, "CPM_PLUGIN_DIR="+plugin, "CPM_LOG="+filepath.Join(folder, "boot.log"), "PATH="+bin+":"+os.Getenv("PATH"))
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("boot %d: %s %v", i, out, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(plugin, "CarPlayMenu.manifest")); !os.IsNotExist(err) {
+		t.Fatal("repeated boot did not disable menu", err)
+	}
+	for _, p := range []string{filepath.Join(data, "safe_mode"), filepath.Join(plugin, "CarPlayMenu.manifest.disabled")} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(data, "boot_pending")); !os.IsNotExist(err) {
+		t.Fatal("boot pending marker retained", err)
+	}
+	installer := string(files[carPlayScript])
+	if strings.Contains(installer, `echo 1 > "$BACKUP/staged-settings/hud_guidance"`) ||
+		!strings.Contains(installer, `[ ! -f "$R/carplaymenu/safe_mode" ]`) {
+		t.Fatal("CarPlay hook still starts before explicit activation")
 	}
 }

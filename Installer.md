@@ -1,6 +1,6 @@
-# iDriveDeck Desktop Installer v0.8.0
+# iDriveDeck Desktop Installer v0.8.1
 
-[Download the installer](https://github.com/inotbarnacle/iDriveDeck/releases/tag/installer-v0.8.0). The macOS app supports Apple silicon and Intel Macs. On Windows, open the x64 folder for Intel or AMD PCs, or the ARM64 folder for Windows on ARM.
+[Download the installer](https://github.com/inotbarnacle/iDriveDeck/releases/tag/installer-v0.8.1). The macOS app supports Apple silicon and Intel Macs. On Windows, open the x64 folder for Intel or AMD PCs, or the ARM64 folder for Windows on ARM.
 
 ## Enable temporary SSH first
 
@@ -83,12 +83,11 @@ Select CarPlayDeck on its own or alongside the vehicle menus. The package is inc
 
 | Head unit | Features |
 | --- | --- |
-| NBT Evo (iDrive 6) | CarPlay navigation in a compatible HUD and cluster. Opens under Media/Radio. Automatic MOST or Ethernet cluster detection. Includes HUD effects, iDrive controls and the factory ON/OFF app reset. |
-| NBT Evo G-series with matching CarPlay firmware | Cluster map and zoom, or extended HUD with close-turn guidance and countdown on the supported iAP2 firmware. The installed guidance backend is chosen automatically. Use the CarPlay directions switch regardless of the navigation app. |
+| NBT Evo (iDrive 6) | CarPlay navigation in a compatible HUD and cluster. Opens under Media/Radio. Automatic MOST or Ethernet cluster detection. Includes HUD effects, iDrive controls and the factory ON/OFF app reset. Enable directions in CarPlayDeck after the first successful iDrive startup. |
 | EntryNav2 | Native optical MOST HUD guidance, lane rendering, layout, color, and preview controls for the supported Linux CarPlay service layout. Opens in smartphone apps. |
 
 Working CarPlay and compatible vehicle display hardware are required. The installer selects firmware-dependent features automatically. EntryNav2 support is based on an optical MOST HUD equipped MINI; other vehicles need in-car validation.
 
-## HUD-Deck
+## Recovery from v0.8.0
 
-Select HUD-Deck on NBT Evo. Open My Vehicle → HUD-Deck. The compatible factory HUD is detected automatically. Use Tach1, set the shift point and rev range, and select Red light camera / speed camera to switch on alerts and choose a country. The database includes 72,547 speed, red light and average speed camera locations across 124 countries. HUD output uses a single worker and gives factory navigation priority. Supported HUD surfaces vary by cluster.
+HUD-Deck is excluded from v0.8.1 and is removed during a full-menu replacement install if present. If iDrive is caught in a startup loop, use **Recover v0.8.0 bootloop** in the installer over wired ENET, or the standalone recovery utility from the v0.7.22 release, to move HUD-Deck to a backup.

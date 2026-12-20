@@ -286,6 +286,16 @@ func perform(in request) outcome {
 			return fail(fmt.Errorf("%s\nCarPlayDeck installation failed: %w", message, err))
 		}
 		message += "\n" + carplay
+	} else {
+		managed, err := runner.run("if test -f "+carPlayLive+"/hud_only && grep -q 'CarPlayDeck' "+carPlayLive+"/CarPlayMenu.xml 2>/dev/null; then echo managed; fi", nil, 128)
+		if err == nil && strings.TrimSpace(string(managed)) == "managed" {
+			runner.commandTimeout = 90 * time.Second
+			carplay, err := performCarPlayAction(runner, false, true, "")
+			if err != nil {
+				return fail(fmt.Errorf("%s\nUnable to remove the unselected CarPlayDeck: %w", message, err))
+			}
+			message += "\n" + carplay
+		}
 	}
 	return outcome{State: "installed", Message: message}
 }

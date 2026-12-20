@@ -5,9 +5,9 @@ Vehicle gauges, tuning controls, diagnostics, and more under **My Vehicle** on B
 
 Videos of the latest update can be found on Instagram at [@b58devkev](https://www.instagram.com/b58devkev/).
 
-> **v0.8.0 has been withdrawn.** Some NBT Evo head units repeatedly restarted after installing the update. The latest available release is v0.7.22. If you are affected by a startup loop, use the recovery-only utility for [macOS](https://github.com/inotbarnacle/iDriveDeck/releases/download/installer-v0.7.22/iDriveDeck-Recovery-macOS.zip) or [Windows](https://github.com/inotbarnacle/iDriveDeck/releases/download/installer-v0.7.22/iDriveDeck-Recovery-Windows.zip). It retries SSH during startup and moves HUD-Deck to a backup. A HUD fix is being tested.
+> **v0.8.0 has been withdrawn.** Some NBT Evo head units repeatedly restarted after installing the update. v0.8.1 excludes HUD-Deck and uses the standard CarPlayDeck integration. If you are affected by a startup loop, use the recovery-only utility for [macOS](https://github.com/inotbarnacle/iDriveDeck/releases/download/installer-v0.7.22/iDriveDeck-Recovery-macOS.zip) or [Windows](https://github.com/inotbarnacle/iDriveDeck/releases/download/installer-v0.7.22/iDriveDeck-Recovery-Windows.zip). It retries SSH during startup and moves HUD-Deck to a backup. A HUD fix is being tested.
 
-[Download v0.7.22 for macOS or Windows](https://github.com/inotbarnacle/iDriveDeck/releases/tag/installer-v0.7.22) · [Installation guide](https://github.com/inotbarnacle/iDriveDeck/blob/installer-v0.7.22/Installer.md) · [Change notes](CHANGELOG.md)
+[Download v0.8.1 for macOS or Windows](https://github.com/inotbarnacle/iDriveDeck/releases/tag/installer-v0.8.1) · [Installation guide](Installer.md) · [Change notes](CHANGELOG.md)
 
 ## NBT Evo ID6
 
@@ -22,8 +22,7 @@ Full-screen NBT Evo gauges use three data sources where available. Automatic dia
 - **iDrive Appearance** controls snow and rain across iDrive menus and has separate 20-color palettes for the factory UI and iDriveDeck. Install it to change the shared app accent. Choose from Default, CarPlay Style, Frutiger and HUD Minimal themes. Its parent menu includes **Restart iDrive**.
 - **SportDeck** displays vehicle performance data, including a G-force plot. Available readouts depend on the vehicle.
 - **DPFDeck** displays particulate-filter readings and regeneration status on supported diesel engines.
-- **HUD-Deck** adds a configurable factory HUD tachometer (Tach1), gear, shift indicators and country-selectable red light and speed camera alerts. The app selects a HUD renderer automatically for compatible F-series NBT Evo vehicles.
-- **CarPlayDeck** adds CarPlay navigation settings for compatible MOST and Ethernet clusters and head-up displays, with cluster maps or extended guidance on matching NBT Evo firmware, and optical MOST guidance on compatible EntryNav2 systems.
+- **CarPlayDeck** adds CarPlay navigation directions on compatible MOST and Ethernet clusters and head-up displays, plus optical MOST guidance on compatible EntryNav2 systems. NBT Evo uses the standard HUD-only integration. Enable directions from its menu after installation.
 
 ## EntryNav2
 

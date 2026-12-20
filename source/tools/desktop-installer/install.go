@@ -300,7 +300,6 @@ var apps = []plugin{
 	{"DeckAppearance", "deck-snow-qnx", "243"},
 	{"SportDeck", "sportdeck-collector-qnx", "244"},
 	{"DPFDeck", "dpfdeck-collector-qnx", "123"},
-	{"HUDDeck", "hud-sportbar-qnx", "249"},
 }
 
 var fullscreenApps = []plugin{
@@ -323,7 +322,6 @@ var fullscreenCompanions = []plugin{
 	{"ID6FullSportDeck", "sportdeck-collector-qnx", "246"},
 	{"ID6FullDPFDeck", "dpfdeck-collector-qnx", "247"},
 	{"ID6FullDeckAppearance", "deck-snow-qnx", "248"},
-	{"HUDDeck", "hud-sportbar-qnx", "249"},
 }
 
 const runtimeMarker = "ID6LibraryLab.runtime"
@@ -386,6 +384,9 @@ func fullScreenRemoval(requested []plugin) ([]plugin, error) {
 	return selection, nil
 }
 
+// The withdrawn HUD-Deck release is retired by a replacement install.
+var retiredHUDDeck = plugin{"HUDDeck", "hud-sportbar-qnx", "249"}
+
 var fullscreenReplacedMenus = []plugin{
 	{"BoostDeck", "", "100"}, {"ShiftDeck", "", "104"}, {"MhdMaps", "", "103"},
 	{"EngineCodes", "", "102"}, {"RoadJet", "", "217"}, {"BEAMer", "", "218"},
@@ -399,6 +400,7 @@ func replacedMenuBackups(r remoteRunner, selection []plugin, replaceAll bool) ([
 	if replaceAll {
 		candidates = append(append(append([]plugin{}, apps...), fullscreenApps...), fullscreenReplacedMenus...)
 		candidates = append(candidates, fullscreenCompanions...)
+		candidates = append(candidates, retiredHUDDeck)
 	}
 	for _, app := range selection {
 		if app.name == "ID6LibraryLab" {

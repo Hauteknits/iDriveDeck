@@ -37,7 +37,7 @@ dialog{width:min(31rem,calc(100% - 32px));border-radius:12px;border:1px solid #5
 <fieldset id="full-remove-menus" hidden disabled><legend class="mode-title">Full-screen apps to uninstall</legend><div id="full-remove-catalog"></div></fieldset>
 <fieldset id="projection" hidden disabled><legend class="mode-title">CarPlayDeck</legend>
 <div class="group" id="evo-projection"><h2>NBT Evo · iDrive 6</h2>
-<label class="choice"><input type="radio" name="phone" value="carplay-hud" checked><span><strong>CarPlayDeck</strong><small>Show CarPlay directions on a compatible cluster and head-up display. CarPlayDeck opens under Media/Radio. Requires working CarPlay.</small></span></label></div>
+<label class="choice"><input type="radio" name="phone" value="carplay-hud" checked><span><strong>CarPlayDeck</strong><small>Show CarPlay directions on a compatible cluster and head-up display. CarPlayDeck opens under Media/Radio. Requires working CarPlay. Enable HUD directions from its menu after the first successful startup.</small></span></label></div>
 <p id="no-projection" hidden>CarPlayDeck is unavailable here for EntryNav or EntryNav2.</p>
 </fieldset>
 <details id="connection">
@@ -72,7 +72,6 @@ const catalog = [
   ['Driver instruments', [
     ['BoostDeck','BoostDeck','Configure nine live gauges for boost, temperatures and engine data.'],
     ['ShiftDeck','ShiftDeck','See engine RPM, gear and the shift target you set.'],
-    ['HUDDeck','HUD-Deck','Factory HUD tachometer (Tach1), shift lights and red light / speed camera alerts. NBT Evo with compatible HUD.'],
     ['LaunchDeck','LaunchDeck','Time acceleration runs and review recorded results.'],
     ['WarmDeck','WarmDeck','Track oil, coolant and transmission warm-up.'],
     ['SportDeck','SportDeck','View power, torque and a two-axis G-meter.'],
@@ -155,7 +154,7 @@ function updateOperation() {
   const full = operation.value === 'fullscreen' || operation.value === 'remove-fullscreen';
   if (entry && lastEntryMode !== removing) { buildCatalog('entry',removing); lastEntryMode = removing; }
   byID('selection-note').textContent = recovery ? 'Connect wired ENET. Start recovery, then use the Bavarian SSH Client to enable temporary SSH during the BMW startup logo. The tool will retry for about 100 seconds and move HUD-Deck to a backup.' : projection ? '' : removing ? 'Select the menus to move to a backup on the head unit.' :
-    'Select each menu you want. Unchecked vehicle menus are backed up and removed during installation. CarPlayDeck is managed separately when selected.';
+    'Select each menu you want. Unchecked vehicle menus are backed up and removed during installation. Existing iDriveDeck CarPlayDeck is removed when unchecked during an Evo replacement install.';
   byID('selection-actions').hidden = projection || recovery;
   byID('install-menus').hidden = byID('install-menus').disabled = projection || recovery || removing || entry || full;
   byID('remove-menus').hidden = byID('remove-menus').disabled = !removing || entry || full;

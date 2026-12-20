@@ -42,7 +42,7 @@ func TestEveryFullScreenMenuCanBeSelectedIndividually(t *testing.T) {
 				if len(selection) != 1 || selection[0].runtimeOnly() {
 					t.Fatal(selection)
 				}
-			} else if len(selection) != 2 || !selection[0].runtimeOnly() || (selection[1].name != "ID6Full"+app.name && (app.name != "HUDDeck" || selection[1].name != "HUDDeck")) {
+			} else if len(selection) != 2 || !selection[0].runtimeOnly() || selection[1].name != "ID6Full"+app.name {
 				t.Fatal(selection)
 			}
 			removal, err := fullScreenRemoval(requested)
