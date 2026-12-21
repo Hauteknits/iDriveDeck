@@ -74,3 +74,21 @@ func TestPowerDeckInstallPreservesSavedMeasurement(t *testing.T) {
 		t.Fatal("Saved PowerDeck measurement changed", err)
 	}
 }
+
+func TestPowerDeckInstallsAsStandardMenu(t *testing.T) {
+	var power plugin
+	for _, app := range apps {
+		if app.name == "PowerDeck" {
+			power = app
+		}
+	}
+	selection, err := fullScreenSelection([]plugin{power})
+	if err != nil || len(selection) != 2 || !selection[0].runtimeOnly() ||
+		selection[1].name != "PowerDeck" || selection[1].connector != "121" {
+		t.Fatalf("PowerDeck must install beside the runtime as a standard menu: %v %v", selection, err)
+	}
+	removal, err := fullScreenRemoval([]plugin{power})
+	if err != nil || len(removal) != 1 || removal[0].name != "PowerDeck" {
+		t.Fatalf("Unexpected removal: %v %v", removal, err)
+	}
+}
