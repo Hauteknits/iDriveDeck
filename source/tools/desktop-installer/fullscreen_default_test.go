@@ -26,6 +26,9 @@ func TestNamedInstallUsesFullscreen(t *testing.T) {
 
 func TestEveryFullScreenMenuCanBeSelectedIndividually(t *testing.T) {
 	for _, app := range append(append([]plugin{}, apps...), fullscreenApps[0]) {
+		if app.name == "PowerDeck" {
+			continue // No full-screen version; TestPowerDeckInstallsAsStandardMenu covers it.
+		}
 		t.Run(app.name, func(t *testing.T) {
 			requested, err := selectMenus([]string{app.name}, false)
 			if err != nil {
