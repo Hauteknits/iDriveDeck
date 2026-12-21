@@ -27,7 +27,7 @@ func TestPowerDeckSelectionAndLayouts(t *testing.T) {
 	}
 	// The catalog builds the checkboxes; removal is offered whether or not the payload is bundled.
 	if !strings.Contains(html, "['PowerDeck','PowerDeck (N57)'") ||
-		!strings.Contains(html, "id === 'PowerDeck' && (mode === 'full' || mode === 'entry' || mode === 'install' && !powerDeckBundled)") {
+		!strings.Contains(html, "id === 'PowerDeck' && (full || mode === 'entry' || mode === 'install' && !powerDeckBundled)") {
 		t.Fatal("PowerDeck catalog entry or its install/removal rule is missing")
 	}
 	for _, screen := range []panel{{800, 480}, {960, 480}} {

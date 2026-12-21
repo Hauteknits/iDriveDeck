@@ -348,7 +348,7 @@ func TestInspectionAllowsUnverifiedFrameworksAndChecksActivePanel(t *testing.T) 
 	}
 	mismatch := fixture
 	mismatch.core = []byte("other core")
-	if got := inspect(mismatch, input, reportsHead); !got.Ready || !strings.Contains(got.Result, "Early beta") {
+	if got := inspect(mismatch, input, reportsHead); !got.Ready || !strings.Contains(got.Result, "Unverified firmware") {
 		t.Fatal(got)
 	}
 	fixture.display = ""
@@ -715,7 +715,7 @@ func TestCaptureOnlyProfileCanInstallAsBeta(t *testing.T) {
 	defer func() { profiles[version] = saved }()
 	got := inspect(fixture, vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3"},
 		func(_, _ string) (string, error) { return "169.254.21.10", nil })
-	if !got.Ready || !strings.Contains(got.Result, "Early beta") {
+	if !got.Ready || !strings.Contains(got.Result, "Unverified firmware") {
 		t.Fatalf("unexpected capture-only inspection result: %+v", got)
 	}
 	if profiles["NBTevo_W20204I"] != profiles["NBTevo_V20153I"] || captureOnly["NBTevo_W20204I"] {
@@ -786,9 +786,110 @@ func TestInspectUsesApprovedFrameworkPairForFirmwareVariants(t *testing.T) {
 				app:          tc.app, core: tc.core, display: "- resolution: x=1280, y=480",
 			}
 			got := inspect(fixture, in, gateway)
-			if !got.Ready || got.Version != tc.version || strings.Contains(got.Result, "Early beta") == tc.verified {
+			if !got.Ready || got.Version != tc.version || strings.Contains(got.Result, "Unverified firmware") == tc.verified {
 				t.Fatalf("unexpected inspection: %+v", got)
 			}
 		})
+	}
+}
+
+func TestCustomFullScreenSelectionAndOptionalUpdates(t *testing.T) {
+	dir := t.TempDir()
+	runner := shellFixture{dir: dir}
+	gateway := "169.254.21.3"
+	screen := panel{1280, 480}
+	installNamed := func(names ...string) {
+		t.Helper()
+		requested, err := selectMenus(names, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		selection, err := fullScreenSelection(requested)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = installReplacing(runner, gateway, screen, false, true, selection...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	visible := func(name string) bool {
+		_, err := os.Stat(filepath.Join(dir, "Plugins", name, name+".manifest"))
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		return err == nil
+	}
+	runtime := filepath.Join(dir, "Plugins", "ID6LibraryLab")
+	installNamed("BoostDeck")
+	if !visible("ID6FullBoostDeck") || visible("ID6LibraryLab") || visible("ID6FullMhdMaps") {
+		t.Fatal("Unexpected visible menus")
+	}
+	if marker, err := os.ReadFile(filepath.Join(runtime, runtimeMarker)); err != nil || string(marker) != runtimeMarkerValue+"\n" {
+		t.Fatalf("Runtime marker: %q, %v", marker, err)
+	}
+	for _, app := range fullscreenApps[0].executables() {
+		if info, err := os.Stat(filepath.Join(runtime, app)); err != nil || info.Mode().Perm() != 0755 {
+			t.Fatalf("Runtime dependency %s: %v", app, err)
+		}
+	}
+	installNamed("ShiftDeck", "ID6LibraryLab", "SportDeck", "MhdMaps", "Bootmod3Suite", "MgFlasher")
+	if visible("ID6FullBoostDeck") || !visible("ID6LibraryLab") || !visible("ID6FullShiftDeck") || !visible("ID6FullSportDeck") || !visible("ID6FullMhdMaps") || !visible("ID6FullBootmod3Suite") || !visible("ID6FullMgFlasher") {
+		t.Fatal("Unexpected selected set")
+	}
+	before, err := os.ReadFile(filepath.Join(runtime, "id6-library-fullscreen-qnx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, count, err := uninstall(runner, []plugin{fullscreenApps[0], fullscreenApps[3]})
+	if err != nil || count != 2 {
+		t.Fatalf("Uninstall returned %d, %v", count, err)
+	}
+	if visible("ID6LibraryLab") || visible("ID6FullMhdMaps") || !visible("ID6FullShiftDeck") || !visible("ID6FullSportDeck") {
+		t.Fatal("Uninstall changed unselected menus")
+	}
+	after, err := os.ReadFile(filepath.Join(runtime, "id6-library-fullscreen-qnx"))
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("Shared renderer changed while removing App Updates")
+	}
+	installNamed("DeckAppearance")
+	if !visible("ID6FullDeckAppearance") || visible("ID6FullShiftDeck") || visible("ID6FullSportDeck") || visible("ID6LibraryLab") {
+		t.Fatal("Replacement did not honor the selected menu")
+	}
+}
+
+func TestReleaseRetiresHUDDeck(t *testing.T) {
+	if _, err := bundled.ReadFile("payload/HUDDeck/HUDDeck.manifest"); err == nil {
+		t.Fatal("withdrawn HUD-Deck remains bundled")
+	}
+	if _, err := selectMenus([]string{"HUDDeck"}, false); err == nil {
+		t.Fatal("withdrawn HUD-Deck remains selectable")
+	}
+	dir := t.TempDir()
+	runner := shellFixture{dir: dir}
+	old := filepath.Join(dir, "Plugins", "HUDDeck")
+	if err := os.MkdirAll(old, 0755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := []byte("<plugin><name>HUDDeck</name><config><dependencies><pluginAppConnector><id>249</id></pluginAppConnector></dependencies></config></plugin>")
+	if err := os.WriteFile(filepath.Join(old, "HUDDeck.manifest"), manifest, 0644); err != nil {
+		t.Fatal(err)
+	}
+	requested, err := selectMenus([]string{"BoostDeck"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection, err := fullScreenSelection(requested)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup, err := installReplacing(runner, "169.254.21.3", panel{800, 480}, false, true, selection...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatal("withdrawn HUD-Deck remains installed", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, filepath.Base(backup), "old-HUDDeck", "HUDDeck.manifest")); err != nil {
+		t.Fatal(err)
 	}
 }

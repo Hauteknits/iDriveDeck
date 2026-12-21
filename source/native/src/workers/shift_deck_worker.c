@@ -80,7 +80,6 @@ int main(int argc, char **argv) {
         else return 2;
     }
     if (n57_index) cfg.most_after_hsfz=1;
-    else if (cfg.transport==DIAG_AUTO && native_android_auto_installed()) cfg.transport=DIAG_HSFZ;
     if (speed_only) cfg.dsi_name="launchdeck";
     source=gauge_source_port(cfg.dsi_name);
     if ((!cfg.host && cfg.transport==DIAG_HSFZ) || parent<=1) return 2;

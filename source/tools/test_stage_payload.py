@@ -24,7 +24,12 @@ class StagePayloadTest(unittest.TestCase):
         helper = root / 'helper';helper.write_bytes(b'test fixture')
         xml = b'<plugin><hmiState><components><label><properties><property id="9" value="200"/><property id="10" value="40"/></properties></label></components></hmiState></plugin>'
         (full / 'ID6Fixture/ID6Fixture.manifest').write_bytes(b'fixture')
-        (full / 'ID6Fixture/ID6Fixture.xml').write_bytes(xml)
+        # Upstream 0.8 adds a menu preview to full-screen plugins as they are staged.
+        (full / 'ID6Fixture/ID6Fixture.xml').write_bytes(
+            b'<plugin><pluginApp><entryButton previewModel="64803"/><hmiStates><hmiState id="64800"><components>'
+            b'<image id="64804"><properties><property id="9" value="200"/><property id="10" value="40"/>'
+            b'<property id="20" value="0"/><property id="21" value="0"/></properties></image>'
+            b'</components></hmiState></hmiStates></pluginApp></plugin>')
         files = {'Plugins/Test/Test.xml': xml}
         files['MD5SUMS'] = ''.join(md5(data).hexdigest() + '  ' + name + '\n' for name, data in files.items()).encode()
         output = BytesIO()
@@ -48,13 +53,11 @@ class StagePayloadTest(unittest.TestCase):
             verify.assert_called_once_with(candidate, repo)
             self.assertEqual((installer / 'payload/PowerDeck/PowerDeck.manifest').read_bytes(), power['PowerDeck.manifest'])
             self.assertTrue((installer / 'payload/layouts/800x480/ID6Fixture.xml').is_file())
-            compact = installer / 'payload/entrynav/800x480'
-            self.assertEqual(json.loads((compact / 'SHA256.json').read_text())[name], sha256((compact / name).read_bytes()).hexdigest())
-            with tarfile.open(compact / name) as archive:
-                files = {member.name: archive.extractfile(member).read() for member in archive if member.isfile()}
-            for row in files['boostdeck/MD5SUMS'].decode().splitlines():
-                digest, path = row.split('  ', 1)
-                self.assertEqual(md5(files['boostdeck/' + path]).hexdigest(), digest)
+            # Upstream 0.8 stages the verified EntryNav2 archive unchanged and fits it on the head unit.
+            staged = installer / 'payload/entrynav'
+            self.assertEqual(json.loads((staged / 'SHA256.json').read_text())[name], sha256((staged / name).read_bytes()).hexdigest())
+            self.assertEqual((staged / name).read_bytes(), (entry / name).read_bytes())
+            self.assertFalse((staged / '800x480').exists())
 
     def test_default_omits_stale_powerdeck_and_keeps_new_payloads(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -389,7 +389,6 @@ int main(int argc, char **argv) {
     }
     if (host && demo) { fprintf(stderr, "Choose --host or --demo, never both.\n"); return 2; }
     if (!host && !demo && transport == DIAG_HSFZ) { fprintf(stderr, "--transport hsfz needs --host.\n"); return 2; }
-    if (!n57_index && transport == DIAG_AUTO && native_android_auto_installed()) transport = DIAG_HSFZ;
     if (transport == DIAG_MOST) host = 0;
     const bd_mask dme_dids = (BD_BIT(8)-1) & ~BD_BIT(BD_TRANS);
     const int identify_engine = !diesel && (selected & (dme_dids | BD_BIT(BD_IC_COOLANT))) != 0;

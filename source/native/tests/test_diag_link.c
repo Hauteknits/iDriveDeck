@@ -562,8 +562,8 @@ static void test_link_sigterm_during_request(void)
     close(err[0]); close(up[0]);
 }
 
-/* Once HSFZ has connected, losing it never moves the process to MOST. */
-static void test_hsfz_seen_never_most(void)
+/* Losing HSFZ after a successful connection can fall back to MOST. */
+static void test_hsfz_loss_falls_back_to_most(void)
 {
     struct diag_link l;
     unsigned port;
@@ -573,10 +573,9 @@ static void test_hsfz_seen_never_most(void)
     CHECK(diag_link_up(&l) == 1);
     diag_link_drop(&l);
     CHECK(exited_ok(server));
-    for (i = 0; i < 12; ++i) CHECK(diag_link_up(&l) == 0);
-    CHECK(l.hsfz_fails >= 10);
-    CHECK(!diag_link_on_most(&l));
-    CHECK(fake_most_binds == 0);
+    for (i = 0; i < 12 && !diag_link_up(&l); ++i) {}
+    CHECK(diag_link_on_most(&l));
+    CHECK(fake_most_binds > 0);
     finish(&l);
 }
 
@@ -588,7 +587,7 @@ static void test_opt_in_fallback_after_hsfz_disconnect(void)
     pid_t server=hsfz_server(&port,0,0,0,0);
     start(&l,"up","127.0.0.1",port,DIAG_AUTO,DIAG_LOOP,0);
     l.cfg.most_after_hsfz=1;
-    CHECK(diag_link_up(&l)==1 && l.hsfz_seen);
+    CHECK(diag_link_up(&l)==1);
     diag_link_drop(&l);
     CHECK(exited_ok(server));
     for (i=0;i<4;++i) CHECK(diag_link_up(&l)==0);
@@ -1177,7 +1176,7 @@ int main(void)
     RUN(test_reply_cap);
     RUN(test_reply_over_cap);
     RUN(test_link_sigterm_during_request);
-    RUN(test_hsfz_seen_never_most);
+    RUN(test_hsfz_loss_falls_back_to_most);
     RUN(test_opt_in_fallback_after_hsfz_disconnect);
     RUN(test_opt_in_fallback_after_real_io_failures);
     RUN(test_opt_in_hsfz_override_and_no_mid_batch_switch);
