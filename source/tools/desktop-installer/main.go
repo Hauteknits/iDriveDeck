@@ -21,6 +21,9 @@ import (
 //go:embed index.html
 var page embed.FS
 
+// Set for the standalone recovery-only distribution.
+var recoveryOnly string
+
 func powerDeckAvailable() bool {
 	_, err := bundled.ReadFile("payload/PowerDeck/PowerDeck.manifest")
 	return err == nil
@@ -51,6 +54,9 @@ func main() {
 	host := listener.Addr().String()
 	origin := "http://" + host
 	url := origin + prefix
+	if recoveryOnly == "1" {
+		url += "?recovery=1"
+	}
 	var operations sync.Mutex
 	mux := http.NewServeMux()
 	html := installerHTML()
@@ -91,6 +97,10 @@ func main() {
 			decoder.DisallowUnknownFields()
 			if err := decoder.Decode(&in); err != nil || decoder.Decode(new(any)) != io.EOF {
 				reply(outcome{Message: "Choose your apps and try again."})
+				return
+			}
+			if recoveryOnly == "1" && !in.Recovery {
+				reply(outcome{Message: "This recovery build can only disable HUD-Deck."})
 				return
 			}
 			reply(perform(in))

@@ -315,7 +315,7 @@ int main() {
     BoostDeck app(dispatcher,bmw::BasicString<char>("BoostDeck"),1,0,version,bundle,bundle);
     assert(app.onInit());
     assert(app.texts[118].empty() && !app.properties[std::make_pair(118u,3u)]);
-    assert(app.texts[1880]=="DCT temp (exp.): Off");
+    assert(app.texts[1880]=="DCT temperature: Off");
     fail_assignments=true;app.testAction(504);fail_assignments=false;
     assert(app.texts[118]=="Could not save emissions setting" && app.properties[std::make_pair(118u,3u)]);
     app.testAction(504);

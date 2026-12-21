@@ -14,12 +14,11 @@ struct diag_link {
     struct diag_link_cfg cfg;
     int fd, lock;                     /* HSFZ connection and shared lease, -1 when closed */
     int on_most, most_usable, lost, gauge_most_lock;
-    int hsfz_seen;                    /* HSFZ has connected: only an opted-in link may later use MOST */
     int transaction, transaction_io_failed;
     int xdrive_status;                /* opt-in 22-only DSC/LMV status; never permits mode writes */
     int xdrive_control, xdrive_write_once;
     uint64_t xdrive_write_until;      /* worker arms one exact mode only after fresh N57 interlocks */
-    unsigned hsfz_fails;              /* failed connects; opt-in links also count failed I/O batches */
+    unsigned hsfz_fails;              /* failed HSFZ connections or lost loop sessions; opt-in links count failed I/O batches */
     uint64_t retry_at, lease_until, most_retry_at;
     uint64_t most_yield_until;        /* a loop worker on MOST waits until then before its next request */
 };

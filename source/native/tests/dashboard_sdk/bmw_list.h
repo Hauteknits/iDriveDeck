@@ -11,6 +11,7 @@ class Bundle {};
 struct RHMIInterfaceVersion { unsigned value; };
 template<class T> class BasicString {
 public: std::basic_string<T> value; explicit BasicString(const T* s):value(s){}
+    const T* raw()const{return value.c_str();}
 };
 struct ImageID { unsigned id; explicit ImageID(unsigned i):id(i){} };
 class Variant {
@@ -114,6 +115,9 @@ public:
     void addHandler(unsigned action,const Action& handler){actions_[action]=handler;}
     void addHandler(unsigned state,unsigned event,const Action& action){handlers_[state*100u+event]=action;}
     void addHandlerWithMap(unsigned state,unsigned event,const StateAction& action){state_handlers_[state*100u+event]=action;}
+    /* Upstream CDS fallback subscriptions; the dashboard tests drive no CDS properties. */
+    void cdsAddPropertyChangedEventHandler(BasicString<char>&,unsigned,const Delegate<bool,const BasicString<unsigned short>&>&){}
+    void cdsRemovePropertyChangedEventHandler(BasicString<char>&){}
     void post(const Message& message,unsigned delay){posts++;queued=message.data.values;messages.push_back(Posted(message,delay));}
     bool testMap(unsigned state,unsigned event,const Map<unsigned,Variant>& data){
         std::map<unsigned,StateAction>::iterator i=state_handlers_.find(state*100u+event);

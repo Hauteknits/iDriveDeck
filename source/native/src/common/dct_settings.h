@@ -10,8 +10,8 @@ inline bool toggleDctTemperature() {
 }
 
 inline const char *dctTemperatureLabel() {
-    return dct_temperature_enabled() ? "DCT temp (exp.): On" :
-                                       "DCT temp (exp.): Off";
+    return dct_temperature_enabled() ? "DCT temperature: On" :
+                                       "DCT temperature: Off";
 }
 
 #endif

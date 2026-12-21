@@ -260,7 +260,7 @@ static int open_most(struct diag_link *l) {
 int diag_link_up(struct diag_link *l) {
     int oneshot = l->cfg.kind == DIAG_ONESHOT, session = l->cfg.session && !oneshot;
     uint64_t now = bd_mono_ms();
-    int fallback_due=l->cfg.most_after_hsfz && l->cfg.transport!=DIAG_HSFZ && l->most_usable &&
+    int fallback_due=l->cfg.transport!=DIAG_HSFZ && l->most_usable &&
         l->hsfz_fails>=(oneshot ? 1u : (unsigned)LOOP_FAILS_TO_MOST) && now>=l->most_retry_at;
     if (l->on_most) return !l->lost;
     if (l->fd >= 0) return 1;
@@ -269,9 +269,7 @@ int diag_link_up(struct diag_link *l) {
         if (session) l->lock = reserve_gateway();
         if (!session || l->lock >= 0) {
             l->fd = diag_hsfz_connect(l->cfg.host, l->cfg.port);
-            if (l->fd<0) ++l->hsfz_fails;
-            else if (!l->cfg.most_after_hsfz) l->hsfz_fails=0;
-            if (l->fd >= 0) l->hsfz_seen = 1;
+            if (l->fd < 0) ++l->hsfz_fails;
             if (l->fd < 0 && session) {
                 release_gateway(&l->fd, &l->lock);
                 l->retry_at = bd_mono_ms()+DIAGNOSTIC_RETRY_MS;
@@ -279,9 +277,8 @@ int diag_link_up(struct diag_link *l) {
         }
     }
     if (l->fd >= 0) return 1;
-    /* Only opted-in live profiles may fall back after an earlier HSFZ connection. */
-    if (l->most_usable && (!l->hsfz_seen || l->cfg.most_after_hsfz) &&
-        l->cfg.transport != DIAG_HSFZ && diag_running &&
+    /* Automatic transport may fall back after repeated failures, including after reconnect. */
+    if (l->most_usable && l->cfg.transport != DIAG_HSFZ && diag_running &&
         now >= l->most_retry_at &&
         (!l->cfg.host || l->hsfz_fails >= (oneshot ? 1u : (unsigned)LOOP_FAILS_TO_MOST))) {
         int opened=open_most(l);
@@ -410,16 +407,20 @@ int diag_link_request(struct diag_link *l, unsigned ecu, const unsigned char *ud
     if (l->on_most) return most_request_link(l, ecu, uds, n, prefix, pn, reply, cap, timeout_ms, negative);
     if (l->fd < 0) return -1;
     rc=diag_hsfz_exchange(l->fd, ecu, uds, n, prefix, pn, reply, cap, timeout_ms, negative);
-    if (rc==-1 && l->cfg.most_after_hsfz) {
-        if (l->transaction) l->transaction_io_failed=1;
-        else if (l->hsfz_fails<LOOP_FAILS_TO_MOST) ++l->hsfz_fails;
-    }
+    if (l->cfg.most_after_hsfz) {
+        /* Opted-in links count I/O failures once per batch; diag_link_end clears them. */
+        if (rc==-1) {
+            if (l->transaction) l->transaction_io_failed=1;
+            else if (l->hsfz_fails<LOOP_FAILS_TO_MOST) ++l->hsfz_fails;
+        }
+    } else if (rc>=0 || rc==-2) l->hsfz_fails=0;
     return rc;
 }
 
 /* A one-shot worker keeps its lease for the run. */
 void diag_link_drop(struct diag_link *l) {
     if (l->on_most) return;
+    if (l->fd >= 0 && l->cfg.kind == DIAG_LOOP && !l->cfg.most_after_hsfz) ++l->hsfz_fails;
     if (l->cfg.kind == DIAG_ONESHOT) {
         if (l->fd >= 0) close(l->fd);
         l->fd = -1;
