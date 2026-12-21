@@ -43,6 +43,13 @@ class XDriveMostStatusTest(unittest.TestCase):
                                  [('29', '22F150'), ('29', '22DBE1'), ('19', '22F150'), ('19', '224002')])
                 self.assert_closed(result)
 
+    def test_dsc10_status_reads_lmv_without_dsc_mode_probe(self):
+        result = self.run_worker('xdrive-dsc10')
+        self.assertEqual(result.stdout, 'Read-only profile. Transfer case reports AWD.\n')
+        self.assertEqual(re.findall(r'FAKE-XDRIVE ecu=(\w+) q=(\w+)', result.stderr),
+                         [('29', '22F150'), ('19', '22F150'), ('19', '224002')])
+        self.assert_closed(result)
+
     def test_refused_silent_short_wrong_ecu_and_engine_off_never_report_mode(self):
         for mode in ('xdrive-refused', 'xdrive-silent', 'xdrive-short', 'xdrive-mismatch', 'xdrive-off', 'xdrive-unknown'):
             with self.subTest(mode=mode):

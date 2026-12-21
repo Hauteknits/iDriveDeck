@@ -139,6 +139,7 @@ static void xdrive_send(const fake_req_t *request) {
         memcpy(inner,"\x62\xf1\x50\x0f",4);
         inner[4]=ecu==0x29 ? 0x18 : 0x14;inner[5]=ecu==0x29 ? 0x60 : 0x80;n=6;
         if (!strcmp(xdrive_mode,"xdrive-unknown") && ecu==0x29) inner[5]=0x61;
+        if (!strcmp(xdrive_mode,"xdrive-dsc10") && ecu==0x29) { inner[4]=0x1b;inner[5]=0xd0; }
         if (ecu==0x18) { inner[4]=0x14;inner[5]=0xb0; }
         if (ecu==0x12) { inner[3]=1;inner[4]=2;inner[5]=3; }
         if (!strcmp(xdrive_mode,"xdrive-wrong-pin") && ecu==0x12) inner[5]=4;

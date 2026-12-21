@@ -147,6 +147,24 @@ static void control(int fd, const char *mode, unsigned value) {
     if (n == -2) { printf("DSC identification refused (NRC %02X).\n",negative); return; }
     if (n < 0) { puts("No DSC reply at 0x29. Check the diagnostic gateway."); return; }
     if (!index) { puts("DSC replied with an unrecognized identification format."); return; }
+    // DSC_10 / LMV 0F1480 is also reported on the F15. It has no verified mode write, so it is
+    // status-only: identify the exact transfer case, then use the LMV 0x4002 decoder.
+    if (index==0x0f1bd0) {
+        unsigned lmv;
+        if (strcmp(mode,"--status")) { puts("Mode changes are unavailable for this DSC."); return; }
+        lmv=read_sgbd(fd,0x19,&n,&negative);
+        if (lmv!=0x0f1480) {
+            if (n==-2) printf("Transfer case identification refused (NRC %02X).\n",negative);
+            else if (n<0) puts("No transfer case reply at 0x19.");
+            else if (!lmv) puts("Unrecognized transfer case identification reply.");
+            else printf("Transfer case %06X detected. This DSC requires a verified LMV 0F1480.\n",lmv);
+            return;
+        }
+        current=lmv_mode(fd);
+        if (current<0) puts("Start the engine to read the transfer case.");
+        else printf("Read-only profile. Transfer case reports %s.\n",current?"AWD":"RWD");
+        return;
+    }
     if (index!=0x0f2510 && index!=0x0f2850 && index!=0x0f1860) {
         if (!strcmp(mode,"--status")) {
             const unsigned lmv=read_sgbd(fd,0x19,0,&negative);
